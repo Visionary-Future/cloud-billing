@@ -1,6 +1,6 @@
 [project]
 name = "cloud-billing"
-version = "0.1.25"
+version = "0.2.0"
 description = "Multi-cloud billing data retrieval SDK for Alibaba Cloud, AWS, Azure, and Huawei Cloud with unified API"
 authors = [
     {name = "Kai Yang", email = "kaiyang939325@gmail.com"}
@@ -34,6 +34,8 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Office/Business :: Financial",
 ]
