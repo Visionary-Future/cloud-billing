@@ -17,7 +17,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from aliyunsdkcore.acs_exception.exceptions import (  # type: ignore[import-untyped]
     ClientException,
@@ -60,13 +60,39 @@ class PaginationParams:
 
 
 class AlibabaCloudClient:
-    def __init__(self, access_key_id: str, access_key_secret: str, region_id: str) -> None:
+    def __init__(
+        self,
+        access_key_id: str,
+        access_key_secret: str,
+        region_id: str,
+        timeout: int = API_TIMEOUT_SECONDS,
+        max_retries: int = MAX_RETRIES,
+        retry_backoff_seconds: Sequence[float] = RETRY_BACKOFF_SECONDS,
+    ) -> None:
+        """Create an Alibaba Cloud API client.
+
+        Args:
+            access_key_id: Alibaba Cloud access key ID.
+            access_key_secret: Alibaba Cloud access key secret.
+            region_id: Default region for API requests.
+            timeout: Read timeout in seconds for each API request.
+            max_retries: Max attempts per request for transient failures.
+            retry_backoff_seconds: Backoff delays between retries; cycled
+                from the start if fewer entries than retries.
+        """
+        if max_retries < 1:
+            raise ValueError(f"max_retries must be >= 1, got {max_retries}")
+        if not retry_backoff_seconds:
+            raise ValueError("retry_backoff_seconds must not be empty")
         self.access_key_id = access_key_id
         self.access_key_secret = access_key_secret
         self.region_id = region_id
+        self.timeout = timeout
+        self.max_retries = max_retries
+        self.retry_backoff_seconds = retry_backoff_seconds
         self.credentials = AccessKeyCredential(self.access_key_id, self.access_key_secret)
         self.client = AcsClient(
-            region_id=region_id, credential=self.credentials, timeout=API_TIMEOUT_SECONDS
+            region_id=region_id, credential=self.credentials, timeout=self.timeout
         )
 
     def get_credentials(self) -> Dict[str, str]:
@@ -83,9 +109,10 @@ class AlibabaCloudClient:
         Retryable errors exhaust MAX_RETRIES then raise APIError.
         """
         last_error: Optional[Exception] = None
-        for attempt in range(MAX_RETRIES):
+        for attempt in range(self.max_retries):
             if attempt:
-                time.sleep(RETRY_BACKOFF_SECONDS[attempt - 1])
+                backoff_index = min(attempt - 1, len(self.retry_backoff_seconds) - 1)
+                time.sleep(self.retry_backoff_seconds[backoff_index])
             try:
                 response = self.client.do_action_with_exception(request)
                 if response:
@@ -101,12 +128,14 @@ class AlibabaCloudClient:
                     "Request failed with HTTP %s, retry %d/%d",
                     e.http_status,
                     attempt + 1,
-                    MAX_RETRIES,
+                    self.max_retries,
                 )
             except ClientException as e:
                 last_error = e
-                log.warning("Network error %s, retry %d/%d", e, attempt + 1, MAX_RETRIES)
-        raise APIError(f"Request failed after {MAX_RETRIES} attempts: {last_error}")
+                log.warning(
+                    "Network error %s, retry %d/%d", e, attempt + 1, self.max_retries
+                )
+        raise APIError(f"Request failed after {self.max_retries} attempts: {last_error}")
 
     def fetch_instance_bill_by_billing_cycle(
         self, billing_cycle: str, billing_date: Optional[str] = None, max_page_size: int = DEFAULT_MAX_PAGE_SIZE
