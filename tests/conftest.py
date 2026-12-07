@@ -197,8 +197,24 @@ def _setup_cloud_sdk_mocks() -> None:
         sys.modules["tencentcloud.common.profile.http_profile"].HttpProfile = MagicMock
         _ensure_module("tencentcloud.billing")
         tencent_billing_mod = _ensure_module("tencentcloud.billing.v20180709")
-        tencent_billing_mod.billing_client = types.ModuleType("billing_client")
-        tencent_billing_mod.models = types.ModuleType("models")
+
+        class _StubBillingClient:
+            """Accept construction args; tests stub its API methods."""
+
+            def __init__(self, *args, **kwargs) -> None:
+                pass
+
+        billing_client_mod = types.ModuleType("billing_client")
+        billing_client_mod.BillingClient = _StubBillingClient
+        tencent_billing_mod.billing_client = billing_client_mod
+
+        class _StubModels(types.ModuleType):
+            """Any request class resolves to a MagicMock constructor."""
+
+            def __getattr__(self, name: str) -> MagicMock:
+                return MagicMock
+
+        tencent_billing_mod.models = _StubModels("models")
 
 
 _setup_cloud_sdk_mocks()
