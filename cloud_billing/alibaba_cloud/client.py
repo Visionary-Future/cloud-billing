@@ -111,7 +111,7 @@ class AlibabaCloudClient:
         last_error: Optional[Exception] = None
         for attempt in range(self.max_retries):
             if attempt:
-                backoff_index = min(attempt - 1, len(self.retry_backoff_seconds) - 1)
+                backoff_index = (attempt - 1) % len(self.retry_backoff_seconds)
                 time.sleep(self.retry_backoff_seconds[backoff_index])
             try:
                 response = self.client.do_action_with_exception(request)
@@ -135,7 +135,7 @@ class AlibabaCloudClient:
                 log.warning(
                     "Network error %s, retry %d/%d", e, attempt + 1, self.max_retries
                 )
-        raise APIError(f"Request failed after {self.max_retries} attempts: {last_error}")
+        raise APIError(f"Request failed after {self.max_retries} attempts: {last_error}") from last_error
 
     def fetch_instance_bill_by_billing_cycle(
         self, billing_cycle: str, billing_date: Optional[str] = None, max_page_size: int = DEFAULT_MAX_PAGE_SIZE

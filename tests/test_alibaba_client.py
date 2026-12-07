@@ -405,11 +405,12 @@ class TestClientConfiguration:
             access_key_id="ak",
             access_key_secret="sk",
             region_id="cn-hangzhou",
-            max_retries=3,
-            retry_backoff_seconds=(0.5,),
+            max_retries=4,
+            retry_backoff_seconds=(0.5, 1.5),
         )
         client.client = MagicMock()
         client.client.do_action_with_exception.side_effect = [
+            ServerException(http_status=500),
             ServerException(http_status=500),
             ServerException(http_status=500),
             json.dumps({"ok": 1}),
@@ -418,7 +419,8 @@ class TestClientConfiguration:
         result = client.make_request(MagicMock())
 
         assert result == {"ok": 1}
-        assert sleeps == [0.5, 0.5]  # 短于重试次数的退避序列从头循环
+        # 短于重试次数的退避序列从头循环：0.5, 1.5, 0.5
+        assert sleeps == [0.5, 1.5, 0.5]
 
     def test_invalid_max_retries_raises(self):
         with pytest.raises(ValueError, match="max_retries"):
