@@ -19,15 +19,10 @@ keywords = [
     "finops",
 ]
 dependencies = [
-    "aliyun-python-sdk-core>=2.16.0,<3.0.0",
-    "boto3>=1.35.0,<2.0.0",
-    "huaweicloudsdkbss>=3.1.0,<4.0.0",
-    "huaweicloudsdkcore>=3.1.0,<4.0.0",
     "pydantic>=2.11.7,<3.0.0",
     "requests>=2.31.0",
     "requests-toolbelt>=1.0.0,<2.0.0",
     "python-dateutil>=2.9.0.post0,<3.0.0",
-    "tencentcloud-sdk-python>=3.0.0,<4.0.0",
 ]
 
 classifiers = [
@@ -44,6 +39,20 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+# 云厂商 SDK 按需安装：只需要阿里云就 pip install "cloud-billing[alibaba]"
+alibaba = [
+    "aliyun-python-sdk-core>=2.16.0,<3.0.0",
+]
+aws = [
+    "boto3>=1.35.0,<2.0.0",
+]
+huawei = [
+    "huaweicloudsdkbss>=3.1.0,<4.0.0",
+    "huaweicloudsdkcore>=3.1.0,<4.0.0",
+]
+tencent = [
+    "tencentcloud-sdk-python>=3.0.0,<4.0.0",
+]
 dev = [
     "build>=1.2.0",
     "twine>=6.0.0",
