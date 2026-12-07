@@ -7,16 +7,28 @@
 
 ## Install from PyPI
 
+Install the core SDK plus only the cloud provider SDKs you need:
+
 ```bash
-pip install cloud-billing
+pip install "cloud-billing[alibaba]"    # Alibaba Cloud
+pip install "cloud-billing[aws]"        # AWS
+pip install "cloud-billing[huawei]"     # Huawei Cloud
+pip install "cloud-billing[tencent]"    # Tencent Cloud
 ```
+
+The base package (`pip install cloud-billing`) ships no vendor SDKs and
+imports fine on its own; accessing a vendor client without its extra
+raises an `ImportError` telling you which extra to install.
+
+> **Breaking change (0.2.0):** vendor SDKs moved out of the base
+> dependencies. Existing installs must add the matching extra.
 
 ## Install with Poetry
 
 If you're using Poetry in your project:
 
 ```bash
-poetry add cloud-billing
+poetry add "cloud-billing[alibaba]"
 ```
 
 ## Development Installation

@@ -47,3 +47,36 @@ jobs:
       with:
         name: coverage-report-${{ matrix.python-version }}
         path: htmlcov/
+
+  bare-install:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install base package only (no vendor SDKs)
+      run: pip install -e .
+    - name: Smoke test bare install
+      run: |
+        python -c "import cloud_billing; assert cloud_billing.__version__"
+        python - <<'PY'
+        import cloud_billing
+        try:
+            cloud_billing.AlibabaCloudClient
+            raise SystemExit("expected ImportError for vendor access on bare install")
+        except ImportError as e:
+            assert "cloud-billing[alibaba]" in str(e), e
+        PY
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Build sdist and wheel
+      run: |
+        pip install build
+        python -m build
