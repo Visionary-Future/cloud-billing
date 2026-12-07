@@ -98,6 +98,18 @@ def _setup_cloud_sdk_mocks() -> None:
     client_mod.CommonRequest = _StubCommonRequest
     client_mod.RpcClient = MagicMock
 
+    class _StubServerException(Exception):
+        def __init__(self, code: str = "", message: str = "", http_status: int = 500):
+            super().__init__(message)
+            self.http_status = http_status
+
+    class _StubClientException(Exception):
+        pass
+
+    exc_mod = _ensure_module("aliyunsdkcore.acs_exception.exceptions")
+    exc_mod.ServerException = _StubServerException
+    exc_mod.ClientException = _StubClientException
+
     _ensure_module("aliyunsdkbssopenapi.request.v20171214")
 
     # --- AWS stubs ---

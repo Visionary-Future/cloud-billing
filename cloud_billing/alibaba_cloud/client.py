@@ -13,10 +13,16 @@
 # limitations under the License.
 
 import json
+import logging
 import re
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
+from aliyunsdkcore.acs_exception.exceptions import (  # type: ignore[import-untyped]
+    ClientException,
+    ServerException,
+)
 from aliyunsdkcore.auth.credentials import (
     AccessKeyCredential,  # type: ignore[import-untyped]
 )
@@ -35,6 +41,14 @@ from .types import (
 )
 
 DEFAULT_MAX_PAGE_SIZE = 300
+API_TIMEOUT_SECONDS = 30
+
+# Transient-failure retry: 3 attempts with exponential backoff 1s/2s/4s.
+MAX_RETRIES = 3
+RETRY_BACKOFF_SECONDS = (1.0, 2.0, 4.0)
+RETRYABLE_HTTP_STATUSES = (500, 502, 503, 504)
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -51,7 +65,9 @@ class AlibabaCloudClient:
         self.access_key_secret = access_key_secret
         self.region_id = region_id
         self.credentials = AccessKeyCredential(self.access_key_id, self.access_key_secret)
-        self.client = AcsClient(region_id=region_id, credential=self.credentials, timeout=3000)
+        self.client = AcsClient(
+            region_id=region_id, credential=self.credentials, timeout=API_TIMEOUT_SECONDS
+        )
 
     def get_credentials(self) -> Dict[str, str]:
         return {
@@ -61,13 +77,36 @@ class AlibabaCloudClient:
         }
 
     def make_request(self, request: CommonRequest) -> Dict[str, Any]:
-        try:
-            response = self.client.do_action_with_exception(request)
-            if response:
-                return json.loads(response)
-            raise ValueError("Empty or invalid response")
-        except json.JSONDecodeError as e:
-            raise ValueError(f"Failed to parse response JSON: {e}") from e
+        """Send request, retrying transient failures (network errors, 5xx).
+
+        Non-retryable errors (4xx, parse errors) raise immediately.
+        Retryable errors exhaust MAX_RETRIES then raise APIError.
+        """
+        last_error: Optional[Exception] = None
+        for attempt in range(MAX_RETRIES):
+            if attempt:
+                time.sleep(RETRY_BACKOFF_SECONDS[attempt - 1])
+            try:
+                response = self.client.do_action_with_exception(request)
+                if response:
+                    return json.loads(response)
+                raise ValueError("Empty or invalid response")
+            except json.JSONDecodeError as e:
+                raise ValueError(f"Failed to parse response JSON: {e}") from e
+            except ServerException as e:
+                if e.http_status not in RETRYABLE_HTTP_STATUSES:
+                    raise
+                last_error = e
+                log.warning(
+                    "Request failed with HTTP %s, retry %d/%d",
+                    e.http_status,
+                    attempt + 1,
+                    MAX_RETRIES,
+                )
+            except ClientException as e:
+                last_error = e
+                log.warning("Network error %s, retry %d/%d", e, attempt + 1, MAX_RETRIES)
+        raise APIError(f"Request failed after {MAX_RETRIES} attempts: {last_error}")
 
     def fetch_instance_bill_by_billing_cycle(
         self, billing_cycle: str, billing_date: Optional[str] = None, max_page_size: int = DEFAULT_MAX_PAGE_SIZE
@@ -113,7 +152,7 @@ class AlibabaCloudClient:
         request.set_accept_format("json")
         request.set_domain("business.aliyuncs.com")
         request.set_method("POST")
-        request.set_protocol_type("http")
+        request.set_protocol_type("https")
         request.set_version("2017-12-14")
         request.set_action_name("DescribeInstanceBill")
 
