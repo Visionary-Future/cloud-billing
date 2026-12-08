@@ -32,6 +32,8 @@ from aliyunsdkcore.client import (  # type: ignore[import-untyped]
 )
 from pydantic import ValidationError
 
+from cloud_billing.common.models import BillingItem
+
 from .exceptions import APIError, InvalidResponseError
 from .types import (
     AmortizedItem,
@@ -174,6 +176,20 @@ class AlibabaCloudClient:
 
         return result
 
+    def fetch_billing_items_by_billing_cycle(
+        self, billing_cycle: str, billing_date: Optional[str] = None, max_page_size: int = DEFAULT_MAX_PAGE_SIZE
+    ) -> List[BillingItem]:
+        """Fetch instance bill normalized to the provider-neutral BillingItem.
+
+        Same validation and pagination as
+        :meth:`fetch_instance_bill_by_billing_cycle`; each raw item is
+        converted via :meth:`QueryInstanceBillItem.to_billing_item`.
+        """
+        items = self.fetch_instance_bill_by_billing_cycle(
+            billing_cycle=billing_cycle, billing_date=billing_date, max_page_size=max_page_size
+        )
+        return [item.to_billing_item(billing_cycle=billing_cycle) for item in items]
+
     def _build_bill_request(
         self, billing_cycle: str, billing_date: Optional[str], pagination: PaginationParams
     ) -> CommonRequest:
@@ -233,6 +249,16 @@ class AlibabaCloudClient:
                 break
 
         return items
+
+    def fetch_amortized_billing_items(self, billing_cycle: str) -> List[BillingItem]:
+        """Fetch amortized cost normalized to the provider-neutral BillingItem.
+
+        Same validation and pagination as
+        :meth:`fetch_instance_amortized_cost_by_amortization_period`; each
+        raw item is converted via :meth:`AmortizedItem.to_billing_item`.
+        """
+        items = self.fetch_instance_amortized_cost_by_amortization_period(billing_cycle=billing_cycle)
+        return [item.to_billing_item() for item in items]
 
     def _build_request(self, billing_cycle: str, next_token: str | None = None) -> CommonRequest:
         request = CommonRequest()
