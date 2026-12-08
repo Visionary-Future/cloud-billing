@@ -5,6 +5,7 @@ The Huawei Cloud billing client provides access to monthly bill summary data thr
 ## Features
 
 - Monthly bill summary retrieval with `query_monthly_bill_summary()`
+- Provider-agnostic output via `query_monthly_bills()` returning common `BillingItem`
 - Automatic pagination via offset/limit
 - Detailed cost breakdown (cash, coupon, credit, stored-value card)
 - Service-level cost analysis
@@ -41,6 +42,27 @@ else:
         print(f"  Cash: ¥{item.cash_amount}")
         print(f"  Coupon: ¥{item.coupon_amount}")
 ```
+
+### Unified BillingItem Output
+
+For cross-cloud aggregation, use `query_monthly_bills()` — the same data as the
+summary above, but each row normalized to the provider-agnostic
+`cloud_billing.common.BillingItem` model (billing cycle, product, instance id,
+amount, currency, tags):
+
+```python
+from cloud_billing.common import BillingItem
+
+bill_items, error = client.query_monthly_bills(bill_cycle="2024-01")
+
+if not error:
+    for item in bill_items:
+        assert isinstance(item, BillingItem)
+        print(f"{item.product}: {item.amount} {item.currency}")
+```
+
+The monthly summary is aggregated per service type, so `instance_id` is always
+`None` and `tags` is always empty at this granularity.
 
 ### Cost Analysis by Service
 

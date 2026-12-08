@@ -18,6 +18,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel, field_validator
 
+from cloud_billing.common.types import BillingItem
+
 
 class MonthlyBillItem(BaseModel):
     """A single bill line item from the monthly bill summary (BillSumRecordInfoV2)."""
@@ -63,6 +65,20 @@ class MonthlyBillItem(BaseModel):
         if v is None or v == "":
             return 0.0
         return float(v)
+
+    def to_billing_item(self, currency: str = "CNY") -> BillingItem:
+        """Normalize this Huawei bill row to the common BillingItem model.
+
+        The monthly summary is aggregated per service type, so it carries no
+        instance id and no resource tags at this granularity.
+        """
+        return BillingItem(
+            billing_cycle=self.bill_cycle,
+            product=self.service_type_name or self.resource_type_name,
+            instance_id=None,
+            amount=self.consume_amount,
+            currency=currency,
+        )
 
 
 class MonthlyBillResponse(BaseModel):
