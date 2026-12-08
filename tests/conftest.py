@@ -98,6 +98,18 @@ def _setup_cloud_sdk_mocks() -> None:
     client_mod.CommonRequest = _StubCommonRequest
     client_mod.RpcClient = MagicMock
 
+    class _StubServerException(Exception):
+        def __init__(self, code: str = "", message: str = "", http_status: int = 500):
+            super().__init__(message)
+            self.http_status = http_status
+
+    class _StubClientException(Exception):
+        pass
+
+    exc_mod = _ensure_module("aliyunsdkcore.acs_exception.exceptions")
+    exc_mod.ServerException = _StubServerException
+    exc_mod.ClientException = _StubClientException
+
     _ensure_module("aliyunsdkbssopenapi.request.v20171214")
 
     # --- AWS stubs ---
@@ -185,8 +197,24 @@ def _setup_cloud_sdk_mocks() -> None:
         sys.modules["tencentcloud.common.profile.http_profile"].HttpProfile = MagicMock
         _ensure_module("tencentcloud.billing")
         tencent_billing_mod = _ensure_module("tencentcloud.billing.v20180709")
-        tencent_billing_mod.billing_client = types.ModuleType("billing_client")
-        tencent_billing_mod.models = types.ModuleType("models")
+
+        class _StubBillingClient:
+            """Accept construction args; tests stub its API methods."""
+
+            def __init__(self, *args, **kwargs) -> None:
+                pass
+
+        billing_client_mod = types.ModuleType("billing_client")
+        billing_client_mod.BillingClient = _StubBillingClient
+        tencent_billing_mod.billing_client = billing_client_mod
+
+        class _StubModels(types.ModuleType):
+            """Any request class resolves to a MagicMock constructor."""
+
+            def __getattr__(self, name: str) -> MagicMock:
+                return MagicMock
+
+        tencent_billing_mod.models = _StubModels("models")
 
 
 _setup_cloud_sdk_mocks()

@@ -92,6 +92,28 @@ client = AlibabaCloudClient(
 )
 ```
 
+### Timeout and Retry
+
+Transient failures (network errors, HTTP 5xx) are retried automatically.
+All parameters are configurable and default to sensible values:
+
+```python
+client = AlibabaCloudClient(
+    access_key_id="your_key",
+    access_key_secret="your_secret",
+    region_id="cn-hangzhou",
+    timeout=30,                       # read timeout per request, seconds
+    max_retries=3,                    # max attempts per request
+    retry_backoff_seconds=(1.0, 2.0, 4.0),  # backoff between retries,
+                                            # cycles from the start if
+                                            # shorter than max_retries
+)
+```
+
+Non-retryable errors (HTTP 4xx, JSON parse errors) raise immediately.
+After exhausting retries the client raises `APIError`, chained to the
+last underlying error.
+
 ### Authentication
 
 Multiple authentication methods are supported:

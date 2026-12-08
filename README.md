@@ -22,7 +22,16 @@ A comprehensive Python package for fetching billing information from Alibaba Clo
 
 ## Quick Start
 
-Install the package:
+Install the package with only the cloud provider SDKs you need:
+
+```bash
+pip install "cloud-billing[alibaba]"    # Alibaba Cloud
+pip install "cloud-billing[aws]"        # AWS
+pip install "cloud-billing[huawei]"     # Huawei Cloud
+pip install "cloud-billing[tencent]"    # Tencent Cloud
+```
+
+Install only the core SDK (no cloud vendor dependencies):
 
 ```bash
 pip install cloud-billing

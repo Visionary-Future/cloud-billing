@@ -262,6 +262,176 @@ class TestMakeRequest:
 
 
 # ---------------------------------------------------------------------------
+# make_request retry behavior
+# ---------------------------------------------------------------------------
+class TestMakeRequestRetry:
+    def test_retries_then_succeeds_on_5xx(self, client, monkeypatch):
+        from aliyunsdkcore.acs_exception.exceptions import ServerException
+
+        client.client = MagicMock()
+        client.client.do_action_with_exception.side_effect = [
+            ServerException(http_status=500),
+            json.dumps({"ok": 2}),
+        ]
+        monkeypatch.setattr(
+            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
+        )
+
+        result = client.make_request(MagicMock())
+
+        assert result == {"ok": 2}
+        assert client.client.do_action_with_exception.call_count == 2
+
+    def test_raises_after_max_retries_on_5xx(self, client, monkeypatch):
+        from aliyunsdkcore.acs_exception.exceptions import ServerException
+
+        client.client = MagicMock()
+        client.client.do_action_with_exception.side_effect = [
+            ServerException(http_status=503),
+            ServerException(http_status=503),
+            ServerException(http_status=503),
+        ]
+        monkeypatch.setattr(
+            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
+        )
+
+        with pytest.raises(APIError):
+            client.make_request(MagicMock())
+
+        assert client.client.do_action_with_exception.call_count == 3
+
+    def test_4xx_raises_immediately_no_retry(self, client, monkeypatch):
+        from aliyunsdkcore.acs_exception.exceptions import ServerException
+
+        client.client = MagicMock()
+        client.client.do_action_with_exception.side_effect = ServerException(
+            http_status=404
+        )
+        monkeypatch.setattr(
+            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
+        )
+
+        with pytest.raises(ServerException):
+            client.make_request(MagicMock())
+
+        assert client.client.do_action_with_exception.call_count == 1
+
+    def test_retries_on_network_error(self, client, monkeypatch):
+        from aliyunsdkcore.acs_exception.exceptions import ClientException
+
+        client.client = MagicMock()
+        client.client.do_action_with_exception.side_effect = [
+            ClientException(),
+            json.dumps({"ok": 3}),
+        ]
+        monkeypatch.setattr(
+            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
+        )
+
+        result = client.make_request(MagicMock())
+
+        assert result == {"ok": 3}
+        assert client.client.do_action_with_exception.call_count == 2
+
+    def test_network_error_exhausts_retries(self, client, monkeypatch):
+        from aliyunsdkcore.acs_exception.exceptions import ClientException
+
+        client.client = MagicMock()
+        client.client.do_action_with_exception.side_effect = [
+            ClientException(),
+            ClientException(),
+            ClientException(),
+        ]
+        monkeypatch.setattr(
+            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
+        )
+
+        with pytest.raises(APIError):
+            client.make_request(MagicMock())
+
+        assert client.client.do_action_with_exception.call_count == 3
+
+
+# ---------------------------------------------------------------------------
+# configurable timeout / retry parameters
+# ---------------------------------------------------------------------------
+class TestClientConfiguration:
+    def test_custom_timeout_passed_to_acs_client(self, monkeypatch):
+        fake_acs = MagicMock()
+        monkeypatch.setattr(
+            "cloud_billing.alibaba_cloud.client.AcsClient", fake_acs
+        )
+
+        client = AlibabaCloudClient(
+            access_key_id="ak",
+            access_key_secret="sk",
+            region_id="cn-hangzhou",
+            timeout=60,
+        )
+
+        assert client.timeout == 60
+        assert fake_acs.call_args.kwargs["timeout"] == 60
+
+    def test_custom_max_retries_honored(self, monkeypatch):
+        from aliyunsdkcore.acs_exception.exceptions import ServerException
+
+        client = AlibabaCloudClient(
+            access_key_id="ak",
+            access_key_secret="sk",
+            region_id="cn-hangzhou",
+            max_retries=1,
+        )
+        client.client = MagicMock()
+        client.client.do_action_with_exception.side_effect = ServerException(
+            http_status=503
+        )
+        monkeypatch.setattr(
+            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
+        )
+
+        with pytest.raises(APIError):
+            client.make_request(MagicMock())
+
+        assert client.client.do_action_with_exception.call_count == 1
+
+    def test_custom_backoff_used_between_retries(self, monkeypatch):
+        from aliyunsdkcore.acs_exception.exceptions import ServerException
+
+        sleeps = []
+        monkeypatch.setattr(
+            "cloud_billing.alibaba_cloud.client.time.sleep", sleeps.append
+        )
+        client = AlibabaCloudClient(
+            access_key_id="ak",
+            access_key_secret="sk",
+            region_id="cn-hangzhou",
+            max_retries=4,
+            retry_backoff_seconds=(0.5, 1.5),
+        )
+        client.client = MagicMock()
+        client.client.do_action_with_exception.side_effect = [
+            ServerException(http_status=500),
+            ServerException(http_status=500),
+            ServerException(http_status=500),
+            json.dumps({"ok": 1}),
+        ]
+
+        result = client.make_request(MagicMock())
+
+        assert result == {"ok": 1}
+        # 短于重试次数的退避序列从头循环：0.5, 1.5, 0.5
+        assert sleeps == [0.5, 1.5, 0.5]
+
+    def test_invalid_max_retries_raises(self):
+        with pytest.raises(ValueError, match="max_retries"):
+            AlibabaCloudClient("ak", "sk", "cn-hangzhou", max_retries=0)
+
+    def test_empty_backoff_raises(self):
+        with pytest.raises(ValueError, match="retry_backoff_seconds"):
+            AlibabaCloudClient("ak", "sk", "cn-hangzhou", retry_backoff_seconds=())
+
+
+# ---------------------------------------------------------------------------
 # fetch_instance_bill_by_billing_cycle
 # ---------------------------------------------------------------------------
 class TestFetchInstanceBill:
