@@ -17,10 +17,11 @@
 import importlib
 from typing import Any
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 # Core modules import eagerly (they only need base dependencies).
 from .azure_cloud import AzureCloudClient
+from .common.models import BillingItem
 from .common.utils import get_billing_cycle
 
 # Vendor SDK-backed clients load lazily: importing the package must work on a
@@ -60,6 +61,7 @@ __all__ = [
     "AlibabaCloudClient",
     "AWSCloudClient",
     "AzureCloudClient",
+    "BillingItem",
     "HuaweiCloudClient",
     "TencentCloudClient",
     "__version__",

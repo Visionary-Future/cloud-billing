@@ -12,10 +12,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import logging
 from enum import Enum
-from typing import List, Optional
+from typing import Dict, List, Optional, Union
 
 from pydantic import BaseModel, field_validator
+
+from cloud_billing.common.models import BillingItem
+
+from .utils import parse_aliyun_tag
+
+log = logging.getLogger(__name__)
 
 
 class SUBSCRIPTION_TYPE(Enum):
@@ -70,6 +77,25 @@ class QueryInstanceBillItem(BaseModel):
     Region: str
     Tag: Optional[str]
     CashAmount: Optional[float] = 0.0
+
+    def to_billing_item(self, billing_cycle: str) -> BillingItem:
+        """Normalize this item to the provider-neutral :class:`BillingItem`.
+
+        Args:
+            billing_cycle: Billing month in YYYY-MM format. The Alibaba
+                payload does not carry the cycle on the line item, so the
+                caller supplies the cycle it requested.
+
+        Returns:
+            Normalized billing item.
+        """
+        return _to_billing_item(
+            self,
+            billing_cycle=billing_cycle,
+            billing_date=self.BillingDate,
+            currency=self.Currency or None,
+            usage=self.Usage,
+        )
 
 
 class QueryInstanceBillData(BaseModel):
@@ -158,6 +184,17 @@ class AmortizedItem(BaseModel):
     def parse_bill_owner_id(cls, value):
         return str(value)
 
+    def to_billing_item(self) -> BillingItem:
+        """Normalize this item to the provider-neutral :class:`BillingItem`.
+
+        The amortized payload carries no currency, billing date or usage
+        fields, so those stay ``None``.
+
+        Returns:
+            Normalized billing item.
+        """
+        return _to_billing_item(self, billing_cycle=self.AmortizationPeriod)
+
 
 class AmortizedDealedResponse(BaseModel):
     Items: List[AmortizedItem]
@@ -180,3 +217,39 @@ class AmortizedResponse(BaseModel):
     Data: AmortizedData
     Code: str
     Success: bool
+
+
+def _parse_tags(tag: Optional[str]) -> Dict[str, str]:
+    """Parse an Alibaba tag string into a dict, tolerating malformed input."""
+    if not tag:
+        return {}
+    try:
+        return parse_aliyun_tag(tag)
+    except ValueError:
+        log.warning("Skipping malformed tag string: %r", tag)
+        return {}
+
+
+def _to_billing_item(
+    item: Union[QueryInstanceBillItem, AmortizedItem],
+    billing_cycle: str,
+    billing_date: Optional[str] = None,
+    currency: Optional[str] = None,
+    usage: Optional[str] = None,
+) -> BillingItem:
+    """Map fields shared by both Alibaba bill item types onto BillingItem."""
+    return BillingItem(
+        billing_cycle=billing_cycle,
+        billing_date=billing_date,
+        product_name=item.ProductName,
+        product_code=item.ProductCode or None,
+        instance_id=item.InstanceID or None,
+        amount=item.PretaxAmount,
+        currency=currency,
+        tags=_parse_tags(item.Tag),
+        region=item.Region or None,
+        usage=usage,
+        subscription_type=item.SubscriptionType or None,
+        account_id=item.BillAccountID or None,
+        account_name=item.BillAccountName or None,
+    )
