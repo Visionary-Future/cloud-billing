@@ -140,3 +140,15 @@ class TestQueryMonthlyBills:
         result, error = client.query_monthly_bills("2025-12")
         assert error is None
         assert result[0].currency == "CNY"
+
+    def test_malformed_row_returns_error_not_exception(self, client):
+        # MonthlyBillItem has no bill_cycle validation, so a malformed row
+        # passes the SDK model but fails BillingItem validation. The public
+        # method must return (None, error) instead of raising.
+        mock_resp = _make_mock_sdk_response([_make_bill_item("2025/12")], total_count=1)
+        client._bss_client.show_customer_monthly_sum.return_value = mock_resp
+
+        result, error = client.query_monthly_bills("2025-12")
+        assert result is None
+        assert error is not None
+        assert "Invalid billing cycle format" in error

@@ -97,10 +97,13 @@ class HuaweiCloudClient:
         Returns:
             Tuple of (bill_items, error). One will be None.
         """
-        response, error = self._fetch_monthly_summary(bill_cycle, offset=offset, limit=limit)
-        if error:
-            return None, error
-        return [item.to_billing_item(response.currency) for item in response.bill_sums], None
+        try:
+            response, error = self._fetch_monthly_summary(bill_cycle, offset=offset, limit=limit)
+            if error:
+                return None, error
+            return [item.to_billing_item(response.currency) for item in response.bill_sums], None
+        except Exception as e:
+            return None, str(e)
 
     def _fetch_monthly_summary(
         self, bill_cycle: str, offset: int = 0, limit: int = 100
