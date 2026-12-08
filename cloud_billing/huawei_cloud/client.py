@@ -21,6 +21,8 @@ from huaweicloudsdkbss.v2 import BssClient, ShowCustomerMonthlySumRequest
 from huaweicloudsdkcore.auth.credentials import BasicCredentials
 from huaweicloudsdkcore.http.http_config import HttpConfig
 
+from cloud_billing.common.types import BillingItem
+
 from .types import MonthlyBillItem, MonthlyBillResponse
 
 
@@ -74,6 +76,36 @@ class HuaweiCloudClient:
         Returns:
             Tuple of (bill_items, error). One will be None.
         """
+        response, error = self._fetch_monthly_summary(bill_cycle, offset=offset, limit=limit)
+        if error:
+            return None, error
+        return list(response.bill_sums), None
+
+    def query_monthly_bills(
+        self, bill_cycle: str, offset: int = 0, limit: int = 100
+    ) -> Tuple[Optional[List[BillingItem]], Optional[str]]:
+        """Query monthly bill summary normalized to the common BillingItem model.
+
+        Same data as query_monthly_bill_summary, but each row is returned as a
+        provider-agnostic BillingItem so callers can aggregate across clouds.
+
+        Args:
+            bill_cycle: Billing cycle in YYYY-MM format.
+            offset: Pagination offset.
+            limit: Page size (max 1000).
+
+        Returns:
+            Tuple of (bill_items, error). One will be None.
+        """
+        response, error = self._fetch_monthly_summary(bill_cycle, offset=offset, limit=limit)
+        if error:
+            return None, error
+        return [item.to_billing_item(response.currency) for item in response.bill_sums], None
+
+    def _fetch_monthly_summary(
+        self, bill_cycle: str, offset: int = 0, limit: int = 100
+    ) -> Tuple[Optional[MonthlyBillResponse], Optional[str]]:
+        """Fetch all pages of the monthly bill summary for a billing cycle."""
         try:
             self._validate_billing_cycle(bill_cycle)
 
@@ -89,13 +121,20 @@ class HuaweiCloudClient:
             all_items = list(response.bill_sums)
 
             if response.total_count > offset + limit:
-                remaining, error = self.query_monthly_bill_summary(bill_cycle, offset=offset + limit, limit=limit)
+                remaining, error = self._fetch_monthly_summary(bill_cycle, offset=offset + limit, limit=limit)
                 if error:
                     return None, error
                 if remaining:
-                    all_items.extend(remaining)
+                    all_items.extend(remaining.bill_sums)
 
-            return all_items, None
+            return (
+                MonthlyBillResponse(
+                    bill_sums=all_items,
+                    total_count=response.total_count,
+                    currency=response.currency,
+                ),
+                None,
+            )
 
         except Exception as e:
             return None, str(e)
