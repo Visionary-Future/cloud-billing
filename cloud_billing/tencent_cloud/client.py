@@ -21,12 +21,15 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from pydantic import ValidationError
 from tencentcloud.billing.v20180709 import billing_client, models
 from tencentcloud.common import credential
-from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
+from tencentcloud.common.exception.tencent_cloud_sdk_exception import (
+    TencentCloudSDKException,
+)
 from tencentcloud.common.profile.client_profile import ClientProfile
 from tencentcloud.common.profile.http_profile import HttpProfile
+
+from cloud_billing.common.models import BillingItem
 
 from .types import (
     AccountBalanceItem,
@@ -154,6 +157,38 @@ class TencentCloudClient:
 
         return result
 
+    def fetch_billing_items_by_billing_cycle(
+        self,
+        month: str,
+        pay_mode: Optional[str] = None,
+        resource_id: Optional[str] = None,
+        business_code: Optional[str] = None,
+        max_page_size: int = DEFAULT_MAX_PAGE_SIZE,
+    ) -> List[BillingItem]:
+        """Fetch bill detail normalized to the provider-neutral BillingItem.
+
+        Same validation and pagination as :meth:`describe_bill_detail`; each
+        raw item is converted via :meth:`BillDetailItem.to_billing_item`.
+
+        Args:
+            month: Billing month in YYYY-MM format (up to 18 months back).
+            pay_mode: Optional payment mode filter.
+            resource_id: Optional specific resource ID (e.g. "ins-xxx").
+            business_code: Optional product code filter (e.g. "p_cvm").
+            max_page_size: Maximum records per page (default 300, max 300).
+
+        Returns:
+            List of normalized BillingItem objects.
+        """
+        items = self.describe_bill_detail(
+            month=month,
+            pay_mode=pay_mode,
+            resource_id=resource_id,
+            business_code=business_code,
+            max_page_size=max_page_size,
+        )
+        return [item.to_billing_item(billing_cycle=month) for item in items]
+
     def _build_bill_detail_request(
         self,
         month: str,
@@ -237,6 +272,33 @@ class TencentCloudClient:
 
         return result
 
+    def fetch_resource_summary_billing_items(
+        self,
+        month: str,
+        pay_mode: Optional[str] = None,
+        max_page_size: int = 300,
+    ) -> List[BillingItem]:
+        """Fetch resource summary normalized to the provider-neutral BillingItem.
+
+        Same validation and pagination as
+        :meth:`describe_bill_resource_summary`; each raw item is converted
+        via :meth:`BillResourceSummaryItem.to_billing_item`.
+
+        Args:
+            month: Billing month in YYYY-MM format.
+            pay_mode: Optional payment mode filter.
+            max_page_size: Maximum records per page (max 1000).
+
+        Returns:
+            List of normalized BillingItem objects.
+        """
+        items = self.describe_bill_resource_summary(
+            month=month,
+            pay_mode=pay_mode,
+            max_page_size=max_page_size,
+        )
+        return [item.to_billing_item(billing_cycle=month) for item in items]
+
     # ------------------------------------------------------------------
     # DescribeBillSummaryByProduct — product-level cost summary
     # ------------------------------------------------------------------
@@ -269,6 +331,22 @@ class TencentCloudClient:
                 message=f"Failed to fetch product summary: {e.message}",
                 requestId=e.requestId,
             )
+
+    def fetch_product_summary_billing_items(self, month: str) -> List[BillingItem]:
+        """Fetch product summary normalized to the provider-neutral BillingItem.
+
+        Same validation as :meth:`describe_bill_summary_by_product`; each
+        raw item is converted via
+        :meth:`BillSummaryByProductItem.to_billing_item`.
+
+        Args:
+            month: Billing month in YYYY-MM format.
+
+        Returns:
+            List of normalized BillingItem objects.
+        """
+        items = self.describe_bill_summary_by_product(month=month)
+        return [item.to_billing_item(billing_cycle=month) for item in items]
 
     # ------------------------------------------------------------------
     # DescribeAccountBalance — account balance
