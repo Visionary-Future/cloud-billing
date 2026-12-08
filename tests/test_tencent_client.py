@@ -19,6 +19,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
+from cloud_billing.common.models import BillingItem
 from cloud_billing.tencent_cloud.client import DEFAULT_MAX_PAGE_SIZE, TencentCloudClient
 from cloud_billing.tencent_cloud.types import (
     AccountBalanceItem,
@@ -343,10 +344,18 @@ class TestDescribeBillSummaryByProduct:
     def test_returns_product_summary(self, client):
         items = [
             _make_product_summary_item(),
-            {"ProductName": "云数据库 MySQL", "ProductCode": "p_cdb", "OriginalCost": "500.00",
-             "TotalCost": "420.30", "RealTotalCost": "420.30", "CashPayAmount": "300.00",
-             "IncentivePayAmount": "50.00", "VoucherPayAmount": "70.30", "TransferPayAmount": "0.00",
-             "Currency": "CNY"},
+            {
+                "ProductName": "云数据库 MySQL",
+                "ProductCode": "p_cdb",
+                "OriginalCost": "500.00",
+                "TotalCost": "420.30",
+                "RealTotalCost": "420.30",
+                "CashPayAmount": "300.00",
+                "IncentivePayAmount": "50.00",
+                "VoucherPayAmount": "70.30",
+                "TransferPayAmount": "0.00",
+                "Currency": "CNY",
+            },
         ]
         response = _FakeProductSummaryResponse(summary_detail=items, total=2)
         client._client.DescribeBillSummaryByProduct = MagicMock(return_value=response)
@@ -391,3 +400,177 @@ class TestDescribeAccountBalance:
         assert result.Balance == 10000.50
         assert result.CashAccountBalance == 8000.00
         assert result.Currency == "CNY"
+
+
+# ---------------------------------------------------------------------------
+# to_billing_item normalization
+# ---------------------------------------------------------------------------
+class TestBillDetailItemToBillingItem:
+    def test_full_normalization(self):
+        item = BillDetailItem.model_validate(_make_bill_detail_item("ins-001"))
+
+        result = item.to_billing_item(billing_cycle="2024-06")
+
+        assert isinstance(result, BillingItem)
+        assert result.billing_cycle == "2024-06"
+        assert result.billing_date == "2024-06-15"
+        assert result.product_name == "云服务器 CVM"
+        assert result.product_code is None
+        assert result.instance_id == "ins-001"
+        assert result.amount == 0.42
+        assert result.currency == "CNY"
+        assert result.tags == {"env": "production"}
+        assert result.region == "华南地区（广州）"
+        assert result.usage == "2.0"
+        assert result.account_id == "100000123456"
+        assert result.account_name is None
+
+    def test_prepay_maps_to_subscription(self):
+        item = BillDetailItem.model_validate(_make_bill_detail_item() | {"BillingMode": "prePay"})
+
+        assert item.to_billing_item("2024-06").subscription_type == "Subscription"
+
+    def test_postpay_maps_to_pay_as_you_go(self):
+        item = BillDetailItem.model_validate(_make_bill_detail_item() | {"BillingMode": "postPay"})
+
+        assert item.to_billing_item("2024-06").subscription_type == "PayAsYouGo"
+
+    def test_unknown_billing_mode_passes_through(self):
+        item = BillDetailItem.model_validate(_make_bill_detail_item())
+
+        assert item.to_billing_item("2024-06").subscription_type == "按量计费"
+
+    def test_missing_optional_fields_stay_none(self):
+        item = BillDetailItem.model_validate({"ProductName": "云服务器 CVM"})
+
+        result = item.to_billing_item("2024-06")
+
+        assert result.billing_date is None
+        assert result.instance_id is None
+        assert result.currency is None
+        assert result.tags == {}
+        assert result.region is None
+        assert result.usage is None
+        assert result.subscription_type is None
+        assert result.account_id is None
+        assert result.amount == 0.0
+
+    def test_empty_amount_string_becomes_zero(self):
+        item = BillDetailItem.model_validate({"ProductName": "云服务器 CVM", "TotalCost": ""})
+
+        assert item.to_billing_item("2024-06").amount == 0.0
+
+    def test_empty_tags_list_becomes_empty_dict(self):
+        item = BillDetailItem.model_validate({"ProductName": "云服务器 CVM", "Tags": []})
+
+        assert item.to_billing_item("2024-06").tags == {}
+
+    def test_missing_product_name_becomes_empty_string(self):
+        item = BillDetailItem.model_validate({"ProductName": None})
+
+        assert item.to_billing_item("2024-06").product_name == ""
+
+
+class TestBillResourceSummaryItemToBillingItem:
+    def test_full_normalization(self):
+        item = BillResourceSummaryItem.model_validate(
+            _make_resource_summary_item("ins-002") | {"Tags": [{"TagKey": "env", "TagValue": "prod"}]}
+        )
+
+        result = item.to_billing_item(billing_cycle="2024-06")
+
+        assert isinstance(result, BillingItem)
+        assert result.billing_cycle == "2024-06"
+        assert result.billing_date is None
+        assert result.product_name == "云服务器 CVM"
+        assert result.instance_id == "ins-002"
+        assert result.amount == 298.50
+        assert result.currency == "CNY"
+        assert result.tags == {"env": "prod"}
+        assert result.region == "华南地区（广州）"
+        assert result.usage is None
+        assert result.subscription_type == "按量计费"
+        assert result.account_id == "100000123456"
+
+
+class TestBillSummaryByProductItemToBillingItem:
+    def test_full_normalization(self):
+        item = BillSummaryByProductItem.model_validate(_make_product_summary_item())
+
+        result = item.to_billing_item(billing_cycle="2024-06")
+
+        assert isinstance(result, BillingItem)
+        assert result.billing_cycle == "2024-06"
+        assert result.product_name == "云服务器 CVM"
+        assert result.product_code == "p_cvm"
+        assert result.instance_id is None
+        assert result.amount == 1200.50
+        assert result.currency == "CNY"
+        assert result.tags == {}
+        assert result.region is None
+        assert result.usage is None
+        assert result.subscription_type is None
+        assert result.account_id is None
+
+
+# ---------------------------------------------------------------------------
+# normalized fetch methods
+# ---------------------------------------------------------------------------
+class TestFetchBillingItemsByBillingCycle:
+    def test_returns_normalized_items(self, client):
+        items = [_make_bill_detail_item("ins-001"), _make_bill_detail_item("ins-002", "云数据库 MySQL")]
+        response = _FakeBillDetailResponse(detail_set=items, total=2)
+        client._client.DescribeBillDetail = MagicMock(return_value=response)
+
+        result = client.fetch_billing_items_by_billing_cycle("2024-06")
+
+        assert len(result) == 2
+        assert all(isinstance(item, BillingItem) for item in result)
+        assert result[0].instance_id == "ins-001"
+        assert result[0].billing_cycle == "2024-06"
+        assert result[1].product_name == "云数据库 MySQL"
+
+    def test_passes_filters_to_raw_fetch(self, client):
+        client._client.DescribeBillDetail = MagicMock(return_value=_FakeBillDetailResponse(detail_set=[], total=0))
+
+        client.fetch_billing_items_by_billing_cycle(
+            "2024-06", pay_mode="prePay", resource_id="ins-001", business_code="p_cvm"
+        )
+
+        request = client._client.DescribeBillDetail.call_args.args[0]
+        assert request.PayMode == "prePay"
+        assert request.ResourceId == "ins-001"
+        assert request.BusinessCode == "p_cvm"
+
+    def test_invalid_month_raises(self, client):
+        with pytest.raises(ValueError, match="Invalid billing cycle format"):
+            client.fetch_billing_items_by_billing_cycle("bad-month")
+
+
+class TestFetchResourceSummaryBillingItems:
+    def test_returns_normalized_items(self, client):
+        items = [_make_resource_summary_item("ins-001"), _make_resource_summary_item("ins-002")]
+        response = _FakeResourceSummaryResponse(resource_summary_set=items, total=2)
+        client._client.DescribeBillResourceSummary = MagicMock(return_value=response)
+
+        result = client.fetch_resource_summary_billing_items("2024-06")
+
+        assert len(result) == 2
+        assert all(isinstance(item, BillingItem) for item in result)
+        assert result[0].instance_id == "ins-001"
+        assert result[0].billing_cycle == "2024-06"
+        assert result[1].amount == 298.50
+
+
+class TestFetchProductSummaryBillingItems:
+    def test_returns_normalized_items(self, client):
+        items = [_make_product_summary_item()]
+        response = _FakeProductSummaryResponse(summary_detail=items, total=1)
+        client._client.DescribeBillSummaryByProduct = MagicMock(return_value=response)
+
+        result = client.fetch_product_summary_billing_items("2024-06")
+
+        assert len(result) == 1
+        assert isinstance(result[0], BillingItem)
+        assert result[0].product_code == "p_cvm"
+        assert result[0].billing_cycle == "2024-06"

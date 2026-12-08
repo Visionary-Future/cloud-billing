@@ -14,9 +14,76 @@
 
 """Pydantic models for Tencent Cloud Billing API responses."""
 
-from typing import List, Optional
+from typing import Dict, List, Optional, Union
 
 from pydantic import BaseModel
+
+from cloud_billing.common.models import BillingItem
+
+# Tencent billing modes mapped to the vocabulary used across vendors
+# (e.g. Alibaba reports ``Subscription`` / ``PayAsYouGo``).
+_SUBSCRIPTION_TYPE_MAP = {
+    "prePay": "Subscription",
+    "riPay": "Subscription",
+    "postPay": "PayAsYouGo",
+}
+
+
+def _parse_amount(value: Optional[str]) -> float:
+    """Parse a Tencent amount string into a float, missing values become 0.0."""
+    if value is None or value == "":
+        return 0.0
+    return float(value)
+
+
+def _parse_tags(tags: Optional[List["TagItem"]]) -> Dict[str, str]:
+    """Flatten Tencent tag pairs into a key-value dict."""
+    if not tags:
+        return {}
+    return {tag.TagKey: tag.TagValue for tag in tags if tag.TagKey}
+
+
+def _parse_billing_date(transaction_time: Optional[str]) -> Optional[str]:
+    """Extract the YYYY-MM-DD date from a Tencent transaction timestamp."""
+    if not transaction_time:
+        return None
+    return transaction_time[:10]
+
+
+def _normalize_subscription_type(billing_mode: Optional[str]) -> Optional[str]:
+    """Map Tencent billing modes onto the common vocabulary."""
+    if not billing_mode:
+        return None
+    return _SUBSCRIPTION_TYPE_MAP.get(billing_mode, billing_mode)
+
+
+def _to_billing_item(
+    item: Union["BillDetailItem", "BillResourceSummaryItem"],
+    billing_cycle: str,
+    billing_date: Optional[str] = None,
+    usage: Optional[str] = None,
+) -> BillingItem:
+    """Map fields shared by Tencent bill items onto the common BillingItem.
+
+    The Tencent payload does not carry the billing cycle on the line item,
+    so the caller supplies the cycle it requested. Tencent has no account
+    display name, so ``account_name`` stays ``None``.
+    """
+    return BillingItem(
+        billing_cycle=billing_cycle,
+        billing_date=billing_date,
+        product_name=item.ProductName or "",
+        product_code=None,
+        instance_id=item.InstanceId,
+        amount=_parse_amount(item.TotalCost),
+        currency=item.Currency,
+        tags=_parse_tags(item.Tags),
+        region=item.Region,
+        usage=usage,
+        subscription_type=_normalize_subscription_type(item.BillingMode),
+        account_id=item.PayerAccountId,
+        account_name=None,
+    )
 
 
 class TagItem(BaseModel):
@@ -58,6 +125,24 @@ class BillDetailItem(BaseModel):
     Currency: Optional[str] = None
     Tags: Optional[List[TagItem]] = None
 
+    def to_billing_item(self, billing_cycle: str) -> BillingItem:
+        """Normalize this item to the provider-neutral :class:`BillingItem`.
+
+        Args:
+            billing_cycle: Billing month in YYYY-MM format. The Tencent
+                payload does not carry the cycle on the line item, so the
+                caller supplies the cycle it requested.
+
+        Returns:
+            Normalized billing item.
+        """
+        return _to_billing_item(
+            self,
+            billing_cycle=billing_cycle,
+            billing_date=_parse_billing_date(self.TransactionTime),
+            usage=self.ComponentUsage,
+        )
+
 
 class DescribeBillDetailData(BaseModel):
     """Response data wrapper for DescribeBillDetail."""
@@ -94,6 +179,21 @@ class BillResourceSummaryItem(BaseModel):
     Currency: Optional[str] = None
     Tags: Optional[List[TagItem]] = None
 
+    def to_billing_item(self, billing_cycle: str) -> BillingItem:
+        """Normalize this item to the provider-neutral :class:`BillingItem`.
+
+        The resource summary carries no transaction timestamp or usage, so
+        those fields stay ``None``.
+
+        Args:
+            billing_cycle: Billing month in YYYY-MM format, supplied by the
+                caller because the Tencent payload does not carry it.
+
+        Returns:
+            Normalized billing item.
+        """
+        return _to_billing_item(self, billing_cycle=billing_cycle)
+
 
 class DescribeBillResourceSummaryData(BaseModel):
     """Response data wrapper for DescribeBillResourceSummary."""
@@ -123,6 +223,27 @@ class BillSummaryByProductItem(BaseModel):
     VoucherPayAmount: Optional[str] = None
     TransferPayAmount: Optional[str] = None
     Currency: Optional[str] = None
+
+    def to_billing_item(self, billing_cycle: str) -> BillingItem:
+        """Normalize this item to the provider-neutral :class:`BillingItem`.
+
+        The product summary is aggregated per product, so it carries no
+        instance, region, tags, usage or charging mode.
+
+        Args:
+            billing_cycle: Billing month in YYYY-MM format, supplied by the
+                caller because the Tencent payload does not carry it.
+
+        Returns:
+            Normalized billing item.
+        """
+        return BillingItem(
+            billing_cycle=billing_cycle,
+            product_name=self.ProductName or "",
+            product_code=self.ProductCode,
+            amount=_parse_amount(self.TotalCost),
+            currency=self.Currency,
+        )
 
 
 class DescribeBillSummaryByProductResponse(BaseModel):
