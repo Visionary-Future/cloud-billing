@@ -19,6 +19,9 @@ from typing import Any, Dict, List, Optional
 
 import boto3
 
+from cloud_billing.common.types import BillingItem
+
+from .adapter import to_billing_items
 from .types import CostAndUsageResponse, ResultByTime
 
 
@@ -106,3 +109,34 @@ class AWSCloudClient:
             next_token = parsed.NextPageToken
 
         return results
+
+    def get_billing_items(
+        self,
+        time_period: Dict[str, str],
+        granularity: str = "MONTHLY",
+        metric: str = "UnblendedCost",
+        group_by: Optional[List[Dict[str, str]]] = None,
+        filter_expression: Optional[Dict[str, Any]] = None,
+    ) -> List[BillingItem]:
+        """Fetch cost data converted to the unified :class:`BillingItem` model.
+
+        Arguments mirror :meth:`get_cost_and_usage`; ``metric`` selects which
+        cost metric becomes ``BillingItem.amount``.
+
+        Returns:
+            One BillingItem per Cost Explorer group (or one per period total
+            when not grouped), across all paginated pages.
+        """
+        results = self.get_cost_and_usage(
+            time_period=time_period,
+            granularity=granularity,
+            metrics=[metric],
+            group_by=group_by,
+            filter_expression=filter_expression,
+        )
+        return to_billing_items(
+            results,
+            group_by=group_by,
+            metric=metric,
+            granularity=granularity,
+        )
