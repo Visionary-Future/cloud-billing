@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from .adapter import to_billing_items
 from .client import AWSCloudClient
 
-__all__ = ["AWSCloudClient"]
+__all__ = ["AWSCloudClient", "to_billing_items"]
