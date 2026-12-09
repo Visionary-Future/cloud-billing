@@ -32,6 +32,7 @@ from aliyunsdkcore.client import (  # type: ignore[import-untyped]
 from pydantic import ValidationError
 
 from cloud_billing.common.async_utils import async_call
+from cloud_billing.common.credentials import AlibabaCredentials
 from cloud_billing.common.models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
 from cloud_billing.common.utils import to_iso_timestamp
 from cloud_billing.common.retry import (
@@ -88,14 +89,21 @@ class PaginationParams:
 class AlibabaCloudClient:
     def __init__(
         self,
-        access_key_id: str,
-        access_key_secret: str,
-        region_id: str,
+        access_key_id: Optional[str] = None,
+        access_key_secret: Optional[str] = None,
+        region_id: Optional[str] = None,
         timeout: int = API_TIMEOUT_SECONDS,
         max_retries: int = MAX_RETRIES,
         retry_backoff_seconds: Sequence[float] = RETRY_BACKOFF_SECONDS,
+        *,
+        credentials: Optional[AlibabaCredentials] = None,
     ) -> None:
         """Create an Alibaba Cloud API client.
+
+        Credentials may be passed positionally (backward compatible) or as a
+        single ``credentials=AlibabaCredentials(...)`` object; see
+        docs/authentication.md. Positional args default to None so that
+        ``credentials=`` alone is enough.
 
         Args:
             access_key_id: Alibaba Cloud access key ID.
@@ -105,9 +113,16 @@ class AlibabaCloudClient:
             max_retries: Max attempts per request for transient failures.
             retry_backoff_seconds: Backoff delays between retries; cycled
                 from the start if fewer entries than retries.
+            credentials: AlibabaCredentials; takes precedence over the
+                positional access key arguments.
         """
-        self.access_key_id = access_key_id
-        self.access_key_secret = access_key_secret
+        if credentials is None:
+            credentials = AlibabaCredentials(
+                access_key_id=access_key_id, access_key_secret=access_key_secret
+            )
+        self.credentials = credentials
+        self.access_key_id = credentials.access_key_id
+        self.access_key_secret = credentials.access_key_secret
         self.region_id = region_id
         self.timeout = timeout
         self.max_retries = max_retries
@@ -117,8 +132,29 @@ class AlibabaCloudClient:
             backoff_seconds=tuple(retry_backoff_seconds),
             retryable_http_statuses=RETRYABLE_HTTP_STATUSES,
         )
-        self.credentials = AccessKeyCredential(self.access_key_id, self.access_key_secret)
-        self.client = AcsClient(region_id=region_id, credential=self.credentials, timeout=self.timeout)
+        self._sdk_credentials = AccessKeyCredential(
+            self.access_key_id, self.access_key_secret
+        )
+        self.client = AcsClient(
+            region_id=region_id, credential=self._sdk_credentials, timeout=self.timeout
+        )
+
+    @classmethod
+    def from_env(
+        cls,
+        region_id: str,
+        timeout: int = API_TIMEOUT_SECONDS,
+        max_retries: int = MAX_RETRIES,
+        retry_backoff_seconds: Sequence[float] = RETRY_BACKOFF_SECONDS,
+    ) -> "AlibabaCloudClient":
+        """Create a client from ALIBABA_CLOUD_ACCESS_KEY_ID / ALIBABA_CLOUD_ACCESS_KEY_SECRET."""
+        return cls(
+            region_id=region_id,
+            timeout=timeout,
+            max_retries=max_retries,
+            retry_backoff_seconds=retry_backoff_seconds,
+            credentials=AlibabaCredentials.from_env(),
+        )
 
     def get_credentials(self) -> Dict[str, str]:
         return {

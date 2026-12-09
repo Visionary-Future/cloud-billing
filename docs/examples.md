@@ -254,7 +254,7 @@ from cloud_billing.alibaba_cloud import AlibabaCloudClient
 
 def track_monthly_costs(months: int = 6):
     """Track Alibaba Cloud costs for the last N months"""
-    client = AlibabaCloudClient()
+    client = AlibabaCloudClient(access_key_id="...", access_key_secret="...", region_id="cn-hangzhou")
     monthly_costs = []
 
     for i in range(months):
@@ -295,7 +295,7 @@ from datetime import datetime
 
 def check_monthly_cost_threshold(threshold: float):
     """Check if current month costs exceed threshold"""
-    client = AlibabaCloudClient()
+    client = AlibabaCloudClient.from_env(region_id="cn-hangzhou")
 
     # Get current month billing cycle
     now = datetime.now()

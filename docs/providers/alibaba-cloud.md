@@ -25,8 +25,8 @@ client = AlibabaCloudClient(
 )
 
 # Using environment variables
-# Set ALIBABA_ACCESS_KEY_ID and ALIBABA_ACCESS_KEY_SECRET
-client = AlibabaCloudClient()
+# Set ALIBABA_CLOUD_ACCESS_KEY_ID and ALIBABA_CLOUD_ACCESS_KEY_SECRET
+client = AlibabaCloudClient.from_env(region_id="cn-hangzhou")
 ```
 
 ### Getting Instance Billing Data
@@ -171,22 +171,27 @@ client = AlibabaCloudClient(
 
 #### 2. Environment Variables
 ```bash
-export ALIBABA_ACCESS_KEY_ID="LTAI..."
-export ALIBABA_ACCESS_KEY_SECRET="your_secret"
-export ALIBABA_REGION_ID="cn-hangzhou"
+export ALIBABA_CLOUD_ACCESS_KEY_ID="LTAI..."
+export ALIBABA_CLOUD_ACCESS_KEY_SECRET="your_secret"
 ```
 
 ```python
-client = AlibabaCloudClient()  # Automatically uses env vars
+client = AlibabaCloudClient.from_env(region_id="cn-hangzhou")
 ```
 
-#### 3. Configuration File
-Create `~/.alibaba/credentials`:
-```ini
-[default]
-access_key_id = LTAI...
-access_key_secret = your_secret
-region_id = cn-hangzhou
+#### 3. Unified credential objects
+
+Credentials can also be passed as a single object, or loaded from
+environment variables — see [Authentication](../authentication.md) for the
+full reference.
+
+```python
+from cloud_billing.alibaba_cloud import AlibabaCredentials
+
+client = AlibabaCloudClient(
+    credentials=AlibabaCredentials(access_key_id="LTAI...", access_key_secret="..."),
+    region_id="cn-hangzhou",
+)
 ```
 
 ## Error Handling

@@ -13,6 +13,15 @@
 # limitations under the License.
 
 from .async_utils import async_call
+from .credentials import (
+    AlibabaCredentials,
+    AWSCredentials,
+    AzureCredentials,
+    HuaweiCredentials,
+    ProviderCredentials,
+    TencentCredentials,
+    load_credentials,
+)
 from .models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
 from .retry import (
     DEFAULT_BACKOFF_SECONDS,
@@ -24,15 +33,22 @@ from .retry import (
 )
 
 __all__ = [
+    "AlibabaCredentials",
+    "AWSCredentials",
+    "AzureCredentials",
     "BillingItem",
     "BudgetItem",
     "DEFAULT_BACKOFF_SECONDS",
     "DEFAULT_MAX_RETRIES",
     "DEFAULT_RETRYABLE_HTTP_STATUSES",
+    "HuaweiCredentials",
+    "ProviderCredentials",
     "ResourceTagItem",
     "RetryConfig",
     "RetryExhaustedError",
+    "TencentCredentials",
     "UsageItem",
     "async_call",
+    "load_credentials",
     "retry_call",
 ]

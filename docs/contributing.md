@@ -236,6 +236,24 @@ git push origin feature/your-feature-name
 - Ensure all CI checks pass
 - Link to related issues if applicable
 
+### Changelog
+
+`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+the project promises semver since 1.0.0 (see
+[API Stability & Versioning](api-stability.md)).
+
+- **Every breaking change MUST be listed under `Unreleased` with migration
+  notes.** A PR that breaks the public API without a changelog entry will
+  not be merged.
+- New features and notable bug fixes get `Added` / `Fixed` entries under
+  `Unreleased`.
+- When releasing, move `Unreleased` into a new version section and bump the
+  version in `pyproject.toml` and `cloud_billing/__init__.py` in the same
+  commit. CI enforces that all three match
+  (`scripts/check_release_consistency.py`).
+- Removing a public API requires a deprecation cycle: at least one minor
+  release emitting a `DeprecationWarning` before removal in the next major.
+
 ### Commit Message Format
 
 Use clear, descriptive commit messages:

@@ -3,7 +3,7 @@
 ![Python Version](https://img.shields.io/badge/python-3.10%20|%203.11%20|%203.12-blue)
 ![Tests](https://github.com/Visionary-Future/cloud-billing/actions/workflows/pytest.yml/badge.svg)
 
-A comprehensive Python package for fetching billing information from Alibaba Cloud, AWS, Azure, and Huawei Cloud.
+A comprehensive Python package for fetching billing information from Alibaba Cloud, AWS, Azure, and Huawei Cloud. Version 1.0: public API frozen under semver, unified credential handling.
 
 ## Supported Cloud Providers
 
@@ -11,12 +11,14 @@ A comprehensive Python package for fetching billing information from Alibaba Clo
 - **AWS** - Cost and usage data from AWS Cost Explorer
 - **Azure** - Billing information from Azure Cost Management
 - **Huawei Cloud** - Monthly bill summary from Huawei BSS API
+- **Tencent Cloud** - Billing detail and resource summaries
 
 ## Key Features
 
 - 🌐 **Multi-cloud support** - Unified interface for multiple cloud providers
 - 📊 **Comprehensive billing data** - Detailed cost and usage information
 - 🔧 **Easy integration** - Simple Python API for all cloud providers
+- 🔐 **Unified credentials** - One credential model per provider, loadable from environment variables
 - 📝 **Type safety** - Full type hints with Pydantic models
 - 🧪 **Well tested** - Comprehensive test suite
 

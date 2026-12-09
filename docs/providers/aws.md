@@ -103,7 +103,7 @@ client = AWSCloudClient(
 )
 ```
 
-Or use the standard boto3 credential chain (environment variables, ~/.aws/credentials, IAM roles):
+Or load credentials from the standard AWS environment variables:
 
 ```bash
 export AWS_ACCESS_KEY_ID="AKIA..."
@@ -111,12 +111,7 @@ export AWS_SECRET_ACCESS_KEY="your_secret_key"
 ```
 
 ```python
-# boto3 will pick up credentials from the environment
-import os
-client = AWSCloudClient(
-    access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
-    secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
-)
+client = AWSCloudClient.from_env()
 ```
 
 ### Required IAM Permissions

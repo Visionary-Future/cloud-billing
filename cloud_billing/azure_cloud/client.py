@@ -24,6 +24,7 @@ import requests
 from requests_toolbelt.multipart import encoder
 
 from cloud_billing.common.async_utils import async_call
+from cloud_billing.common.credentials import AzureCredentials
 from cloud_billing.common.retry import (
     DEFAULT_BACKOFF_SECONDS,
     DEFAULT_MAX_RETRIES,
@@ -74,14 +75,20 @@ class AzureCloudClient:
 
     def __init__(
         self,
-        tenant_id: str,
-        client_id: str,
-        client_secret: str,
+        tenant_id: Optional[str] = None,
+        client_id: Optional[str] = None,
+        client_secret: Optional[str] = None,
         max_retries: int = DEFAULT_MAX_RETRIES,
         retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+        *,
+        credentials: Optional[AzureCredentials] = None,
     ):
         """
         Initialize the Azure Cloud client.
+
+        Credentials may be passed positionally (backward compatible) or as a
+        single ``credentials=AzureCredentials(...)`` object; see
+        docs/authentication.md.
 
         :param tenant_id: Azure tenant ID.
         :param client_id: Application (client) ID.
@@ -89,10 +96,17 @@ class AzureCloudClient:
         :param max_retries: Max attempts per request for transient network failures.
         :param retry_backoff_seconds: Backoff delays between retries; cycled
             from the start if fewer entries than retries.
+        :param credentials: AzureCredentials; takes precedence over the
+            positional service principal arguments.
         """
-        self.tenant_id = tenant_id
-        self.client_id = client_id
-        self.client_secret = client_secret
+        if credentials is None:
+            credentials = AzureCredentials(
+                tenant_id=tenant_id, client_id=client_id, client_secret=client_secret
+            )
+        self.credentials = credentials
+        self.tenant_id = credentials.tenant_id
+        self.client_id = credentials.client_id
+        self.client_secret = credentials.client_secret
         self.max_retries = max_retries
         self.retry_backoff_seconds = retry_backoff_seconds
         self._retry_config = RetryConfig(
@@ -102,6 +116,19 @@ class AzureCloudClient:
         )
         self.session = requests.Session()
         self._current_token = None
+
+    @classmethod
+    def from_env(
+        cls,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+    ) -> "AzureCloudClient":
+        """Create a client from AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET."""
+        return cls(
+            max_retries=max_retries,
+            retry_backoff_seconds=retry_backoff_seconds,
+            credentials=AzureCredentials.from_env(),
+        )
 
     def _on_retry(self, error: BaseException, attempt: int, max_retries: int) -> None:
         logger.warning("Request failed (%s), retry %d/%d", error, attempt, max_retries)

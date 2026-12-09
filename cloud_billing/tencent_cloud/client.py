@@ -33,6 +33,7 @@ from tencentcloud.common.profile.client_profile import ClientProfile
 from tencentcloud.common.profile.http_profile import HttpProfile
 
 from cloud_billing.common.async_utils import async_call
+from cloud_billing.common.credentials import TencentCredentials
 from cloud_billing.common.models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
 from cloud_billing.common.utils import to_iso_timestamp
 from cloud_billing.common.retry import (
@@ -99,15 +100,26 @@ class TencentCloudClient:
 
     def __init__(
         self,
-        secret_id: str,
-        secret_key: str,
+        secret_id: Optional[str] = None,
+        secret_key: Optional[str] = None,
         region: str = "ap-guangzhou",
         timeout: int = 60,
         max_retries: int = DEFAULT_MAX_RETRIES,
         retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+        *,
+        credentials: Optional[TencentCredentials] = None,
     ) -> None:
-        self.secret_id = secret_id
-        self.secret_key = secret_key
+        """Create a Tencent Cloud billing client.
+
+        Credentials may be passed positionally (backward compatible) or as a
+        single ``credentials=TencentCredentials(...)`` object; see
+        docs/authentication.md.
+        """
+        if credentials is None:
+            credentials = TencentCredentials(secret_id=secret_id, secret_key=secret_key)
+        self.credentials = credentials
+        self.secret_id = credentials.secret_id
+        self.secret_key = credentials.secret_key
         self.region = region
         self.timeout = timeout
         self.max_retries = max_retries
@@ -118,7 +130,7 @@ class TencentCloudClient:
             retryable_http_statuses=DEFAULT_RETRYABLE_HTTP_STATUSES,
         )
 
-        cred = credential.Credential(secret_id, secret_key)
+        cred = credential.Credential(self.secret_id, self.secret_key)
 
         http_profile = HttpProfile()
         http_profile.endpoint = "billing.tencentcloudapi.com"
@@ -149,6 +161,23 @@ class TencentCloudClient:
             "SecretKey": self.secret_key,
             "Region": self.region,
         }
+
+    @classmethod
+    def from_env(
+        cls,
+        region: str = "ap-guangzhou",
+        timeout: int = 60,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+    ) -> "TencentCloudClient":
+        """Create a client from TENCENT_SECRET_ID / TENCENT_SECRET_KEY."""
+        return cls(
+            region=region,
+            timeout=timeout,
+            max_retries=max_retries,
+            retry_backoff_seconds=retry_backoff_seconds,
+            credentials=TencentCredentials.from_env(),
+        )
 
     def _validate_billing_cycle(self, billing_cycle: str) -> None:
         if not re.match(r"^\d{4}-\d{2}$", billing_cycle):

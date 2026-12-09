@@ -58,6 +58,7 @@ nav:
   - Getting Started:
     - Installation: getting-started/installation.md
     - Quick Start: getting-started/quickstart.md
+    - Authentication: authentication.md
   - Cloud Providers:
     - Alibaba Cloud: providers/alibaba-cloud.md
     - AWS: providers/aws.md
@@ -73,4 +74,5 @@ nav:
   - Kubecost Example: examples_kubecost.md
   - Scripts:
     - Export Billing to CSV: scripts_export_csv.md
+  - API Stability & Versioning: api-stability.md
   - Contributing: contributing.md

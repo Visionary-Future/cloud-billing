@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 from .client import AzureCloudClient
-
-__all__ = ["AzureCloudClient"]
+from cloud_billing.common.credentials import AzureCredentials
+__all__ = ["AzureCloudClient", "AzureCredentials"]

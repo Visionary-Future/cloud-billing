@@ -11,8 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 from .client import AlibabaCloudClient
 from .utils import parse_aliyun_tag
-
-__all__ = ["AlibabaCloudClient", "parse_aliyun_tag"]
+from cloud_billing.common.credentials import AlibabaCredentials
+__all__ = ["AlibabaCloudClient", "parse_aliyun_tag", "AlibabaCredentials"]
