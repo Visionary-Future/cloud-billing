@@ -209,8 +209,9 @@ class TestGetRiLocation:
 
     def test_request_exception(self, client):
         client._current_token = "tok-exc"
-        with patch.object(client.session, "post", side_effect=requests.exceptions.ConnectionError("timeout")):
-            location, error = client.get_ri_location("acc-123", "2025-12-01", "2025-12-31", "ActualCost")
+        with patch("cloud_billing.common.retry.time.sleep", lambda s: None):
+            with patch.object(client.session, "post", side_effect=requests.exceptions.ConnectionError("timeout")):
+                location, error = client.get_ri_location("acc-123", "2025-12-01", "2025-12-31", "ActualCost")
 
         assert location is None
         assert "timeout" in error
@@ -498,9 +499,7 @@ class TestGetRiCsvAsJson:
 
         mock_csv = MagicMock()
         mock_csv.status_code = 200
-        mock_csv.iter_lines.return_value = iter(
-            line.encode("utf-8") for line in lines
-        )
+        mock_csv.iter_lines.return_value = iter(line.encode("utf-8") for line in lines)
 
         with patch.object(client.session, "get") as mock_get:
             mock_get.side_effect = [mock_blob, mock_csv]

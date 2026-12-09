@@ -274,9 +274,7 @@ class TestMakeRequestRetry:
             ServerException(http_status=500),
             json.dumps({"ok": 2}),
         ]
-        monkeypatch.setattr(
-            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
-        )
+        monkeypatch.setattr("cloud_billing.common.retry.time.sleep", lambda s: None)
 
         result = client.make_request(MagicMock())
 
@@ -292,9 +290,7 @@ class TestMakeRequestRetry:
             ServerException(http_status=503),
             ServerException(http_status=503),
         ]
-        monkeypatch.setattr(
-            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
-        )
+        monkeypatch.setattr("cloud_billing.common.retry.time.sleep", lambda s: None)
 
         with pytest.raises(APIError):
             client.make_request(MagicMock())
@@ -305,12 +301,8 @@ class TestMakeRequestRetry:
         from aliyunsdkcore.acs_exception.exceptions import ServerException
 
         client.client = MagicMock()
-        client.client.do_action_with_exception.side_effect = ServerException(
-            http_status=404
-        )
-        monkeypatch.setattr(
-            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
-        )
+        client.client.do_action_with_exception.side_effect = ServerException(http_status=404)
+        monkeypatch.setattr("cloud_billing.common.retry.time.sleep", lambda s: None)
 
         with pytest.raises(ServerException):
             client.make_request(MagicMock())
@@ -325,9 +317,7 @@ class TestMakeRequestRetry:
             ClientException(),
             json.dumps({"ok": 3}),
         ]
-        monkeypatch.setattr(
-            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
-        )
+        monkeypatch.setattr("cloud_billing.common.retry.time.sleep", lambda s: None)
 
         result = client.make_request(MagicMock())
 
@@ -343,9 +333,7 @@ class TestMakeRequestRetry:
             ClientException(),
             ClientException(),
         ]
-        monkeypatch.setattr(
-            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
-        )
+        monkeypatch.setattr("cloud_billing.common.retry.time.sleep", lambda s: None)
 
         with pytest.raises(APIError):
             client.make_request(MagicMock())
@@ -359,9 +347,7 @@ class TestMakeRequestRetry:
 class TestClientConfiguration:
     def test_custom_timeout_passed_to_acs_client(self, monkeypatch):
         fake_acs = MagicMock()
-        monkeypatch.setattr(
-            "cloud_billing.alibaba_cloud.client.AcsClient", fake_acs
-        )
+        monkeypatch.setattr("cloud_billing.alibaba_cloud.client.AcsClient", fake_acs)
 
         client = AlibabaCloudClient(
             access_key_id="ak",
@@ -383,12 +369,8 @@ class TestClientConfiguration:
             max_retries=1,
         )
         client.client = MagicMock()
-        client.client.do_action_with_exception.side_effect = ServerException(
-            http_status=503
-        )
-        monkeypatch.setattr(
-            "cloud_billing.alibaba_cloud.client.time.sleep", lambda s: None
-        )
+        client.client.do_action_with_exception.side_effect = ServerException(http_status=503)
+        monkeypatch.setattr("cloud_billing.common.retry.time.sleep", lambda s: None)
 
         with pytest.raises(APIError):
             client.make_request(MagicMock())
@@ -399,9 +381,7 @@ class TestClientConfiguration:
         from aliyunsdkcore.acs_exception.exceptions import ServerException
 
         sleeps = []
-        monkeypatch.setattr(
-            "cloud_billing.alibaba_cloud.client.time.sleep", sleeps.append
-        )
+        monkeypatch.setattr("cloud_billing.common.retry.time.sleep", sleeps.append)
         client = AlibabaCloudClient(
             access_key_id="ak",
             access_key_secret="sk",
@@ -643,9 +623,7 @@ class TestQueryInstanceBillItemToBillingItem:
         assert any("malformed tag" in r.message for r in caplog.records)
 
     def test_empty_strings_normalized_to_none(self):
-        item = self._item(
-            Currency="", Usage="", UsageUnit="", Region="", SubscriptionType="", BillAccountName=""
-        )
+        item = self._item(Currency="", Usage="", UsageUnit="", Region="", SubscriptionType="", BillAccountName="")
         billing = item.to_billing_item("2025-12")
         assert billing.currency is None
         assert billing.usage is None
@@ -726,9 +704,7 @@ class TestFetchBillingItems:
             return_value=[QueryInstanceBillItem(**_make_bill_item("i-001"))]
         )
 
-        result = client.fetch_billing_items_by_billing_cycle(
-            "2025-12", billing_date="2025-12-15", max_page_size=50
-        )
+        result = client.fetch_billing_items_by_billing_cycle("2025-12", billing_date="2025-12-15", max_page_size=50)
 
         client.fetch_instance_bill_by_billing_cycle.assert_called_once_with(
             billing_cycle="2025-12", billing_date="2025-12-15", max_page_size=50
@@ -741,9 +717,7 @@ class TestFetchBillingItems:
 # ---------------------------------------------------------------------------
 class TestFetchAmortizedBillingItems:
     def test_single_page_normalized(self, client):
-        client.make_request = MagicMock(
-            return_value=_make_amortized_response([_make_amortized_item("i-amor-001")])
-        )
+        client.make_request = MagicMock(return_value=_make_amortized_response([_make_amortized_item("i-amor-001")]))
 
         result = client.fetch_amortized_billing_items("2025-12")
 

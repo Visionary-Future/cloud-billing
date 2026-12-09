@@ -17,7 +17,7 @@
 import importlib
 from typing import Any
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 # Core modules import eagerly (they only need base dependencies).
 from .azure_cloud import AzureCloudClient
@@ -49,8 +49,7 @@ def __getattr__(name: str) -> Any:
         module = importlib.import_module(f".{module_name}", __name__)
     except ImportError as e:
         raise ImportError(
-            f"`cloud_billing.{name}` requires cloud SDK dependencies: "
-            f"pip install 'cloud-billing[{extra}]'"
+            f"`cloud_billing.{name}` requires cloud SDK dependencies: " f"pip install 'cloud-billing[{extra}]'"
         ) from e
     value = module if not attribute else getattr(module, attribute)
     globals()[name] = value

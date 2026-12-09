@@ -12,6 +12,24 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from .async_utils import async_call
 from .models import BillingItem
+from .retry import (
+    DEFAULT_BACKOFF_SECONDS,
+    DEFAULT_MAX_RETRIES,
+    DEFAULT_RETRYABLE_HTTP_STATUSES,
+    RetryConfig,
+    RetryExhaustedError,
+    retry_call,
+)
 
-__all__ = ["BillingItem"]
+__all__ = [
+    "BillingItem",
+    "DEFAULT_BACKOFF_SECONDS",
+    "DEFAULT_MAX_RETRIES",
+    "DEFAULT_RETRYABLE_HTTP_STATUSES",
+    "RetryConfig",
+    "RetryExhaustedError",
+    "async_call",
+    "retry_call",
+]

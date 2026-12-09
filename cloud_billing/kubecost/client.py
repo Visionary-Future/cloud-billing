@@ -16,30 +16,79 @@ import json
 import logging
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 from urllib.parse import urljoin
 
 import requests
+
+from cloud_billing.common.async_utils import async_call
+from cloud_billing.common.retry import (
+    DEFAULT_BACKOFF_SECONDS,
+    DEFAULT_MAX_RETRIES,
+    DEFAULT_RETRYABLE_HTTP_STATUSES,
+    RetryConfig,
+    RetryExhaustedError,
+    retry_call,
+)
 
 from .types import KubecostAllocationData
 
 logger = logging.getLogger(__name__)
 
 
+class _HTTPStatusError(requests.RequestException):
+    """Non-200 HTTP response; retryable only when the status is 5xx."""
+
+    def __init__(self, message: str, response: requests.Response) -> None:
+        super().__init__(message, response=response)
+        self.message = message
+
+
+def _is_retryable(error: BaseException) -> bool:
+    """Classify HTTP errors for the shared retry loop.
+
+    Network failures always retry; non-200 responses retry only on 5xx.
+    """
+    if isinstance(error, _HTTPStatusError):
+        return error.response is not None and error.response.status_code in DEFAULT_RETRYABLE_HTTP_STATUSES
+    return isinstance(error, requests.RequestException)
+
+
 class KubecostClient:
-    def __init__(self, base_url: str, timeout: int = 30):
+    def __init__(
+        self,
+        base_url: str,
+        timeout: int = 30,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+    ):
         """
         初始化kubecost客户端
 
         Args:
             base_url: kubecost服务的基础URL，如 http://kubecost.example.com:9090
             timeout: HTTP请求超时时间（秒）
+            max_retries: 瞬时故障（网络错误、5xx）的最大尝试次数
+            retry_backoff_seconds: 重试间隔（秒），序列用尽后从头循环
         """
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.max_retries = max_retries
+        self.retry_backoff_seconds = retry_backoff_seconds
+        self._retry_config = RetryConfig(
+            max_retries=max_retries,
+            backoff_seconds=tuple(retry_backoff_seconds),
+            retryable_http_statuses=DEFAULT_RETRYABLE_HTTP_STATUSES,
+        )
         self.session = requests.Session()
 
         self.session.headers.update({"Content-Type": "application/json", "User-Agent": "SoftwareOne-FinOps/1.0"})
+
+    def _get(self, url: str, params: Optional[Dict]) -> requests.Response:
+        response = self.session.get(url, params=params, timeout=self.timeout)
+        if response.status_code != 200:
+            raise _HTTPStatusError(f"HTTP {response.status_code}: {response.text}", response)
+        return response
 
     def _make_request(self, endpoint: str, params: Optional[Dict] = None) -> Tuple[Optional[Dict], Optional[str]]:
         """
@@ -49,15 +98,18 @@ class KubecostClient:
         """
         try:
             url = urljoin(self.base_url, endpoint)
-            response = self.session.get(url, params=params, timeout=self.timeout)
+            response = retry_call(
+                lambda: self._get(url, params),
+                self._retry_config,
+                is_retryable=_is_retryable,
+                on_retry=self._on_retry,
+            )
+            return response.json(), None
 
-            if response.status_code == 200:
-                return response.json(), None
-            else:
-                error_msg = f"HTTP {response.status_code}: {response.text}"
-                logger.error(f"Kubecost API请求失败: {error_msg}")
-                return None, error_msg
-
+        except RetryExhaustedError as e:
+            error_msg = str(e.last_error)
+            logger.error(f"Kubecost API请求失败: {error_msg}")
+            return None, error_msg
         except requests.RequestException as e:
             error_msg = f"请求异常: {str(e)}"
             logger.error(f"Kubecost API请求异常: {error_msg}")
@@ -66,6 +118,9 @@ class KubecostClient:
             error_msg = f"JSON解析失败: {str(e)}"
             logger.error(f"Kubecost响应解析失败: {error_msg}")
             return None, error_msg
+
+    def _on_retry(self, error: BaseException, attempt: int, max_retries: int) -> None:
+        logger.warning("Kubecost API请求失败 (%s)，重试 %d/%d", error, attempt, max_retries)
 
     def get_allocation_data(
         self, start_date: datetime, end_date: datetime, window: str = "1d", aggregate_by: Optional[List[str]] = None
@@ -173,17 +228,17 @@ class KubecostClient:
                         end_date=end_date,
                         window_start=window_start,
                         window_end=window_end,
-                        cpu_cores_allocated=cpu_cores_allocated
-                        if cpu_cores_allocated and cpu_cores_allocated > 0
-                        else None,
+                        cpu_cores_allocated=(
+                            cpu_cores_allocated if cpu_cores_allocated and cpu_cores_allocated > 0 else None
+                        ),
                         cpu_cores_used=cpu_cores_used if cpu_cores_used > 0 else None,
-                        memory_gb_allocated=memory_gb_allocated
-                        if memory_gb_allocated and memory_gb_allocated > 0
-                        else None,
+                        memory_gb_allocated=(
+                            memory_gb_allocated if memory_gb_allocated and memory_gb_allocated > 0 else None
+                        ),
                         memory_gb_used=memory_gb_used if memory_gb_used and memory_gb_used > 0 else None,
-                        storage_gb_allocated=storage_gb_allocated
-                        if storage_gb_allocated and storage_gb_allocated > 0
-                        else None,
+                        storage_gb_allocated=(
+                            storage_gb_allocated if storage_gb_allocated and storage_gb_allocated > 0 else None
+                        ),
                         total_cost=total_cost,
                         cpu_cost=cpu_cost if cpu_cost > 0 else None,
                         memory_cost=memory_cost if memory_cost > 0 else None,
@@ -299,3 +354,7 @@ class KubecostClient:
         if error:
             return False, f"连接测试失败: {error}"
         return True, None
+
+    # Async API: each twin runs its sync method in a worker thread.
+    get_allocation_data_async = async_call(get_allocation_data)
+    test_connection_async = async_call(test_connection)

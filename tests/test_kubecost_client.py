@@ -192,6 +192,7 @@ def test_get_allocation_data_success(mock_azure_get):
     assert data.window_end == datetime(2025, 10, 7, 0, 0, tzinfo=timezone.utc)
 
 
+@patch("cloud_billing.common.retry.time.sleep", lambda s: None)
 @patch("cloud_billing.kubecost.client.requests.Session.get", side_effect=mock_get_error)
 def test_get_allocation_data_http_error(mock_azure_get):
     client = KubecostClient("http://fake-kubecost")
@@ -213,6 +214,7 @@ def test_test_connection_success(mock_azure_get):
     assert error is None
 
 
+@patch("cloud_billing.common.retry.time.sleep", lambda s: None)
 @patch("cloud_billing.kubecost.client.requests.Session.get", side_effect=mock_get_error)
 def test_test_connection_fail(mock_azure_get):
     client = KubecostClient("http://fake-kubecost")

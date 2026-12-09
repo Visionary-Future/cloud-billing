@@ -123,8 +123,10 @@ client = AlibabaCloudClient(
 
 ### Timeout and Retry
 
-Transient failures (network errors, HTTP 5xx) are retried automatically.
-All parameters are configurable and default to sensible values:
+Transient failures (network errors, HTTP 5xx) are retried automatically
+through the shared retry policy in `cloud_billing.common.retry` — the
+same policy every provider client uses. All parameters are configurable
+and default to sensible values:
 
 ```python
 client = AlibabaCloudClient(
@@ -142,6 +144,18 @@ client = AlibabaCloudClient(
 Non-retryable errors (HTTP 4xx, JSON parse errors) raise immediately.
 After exhausting retries the client raises `APIError`, chained to the
 last underlying error.
+
+### Async API
+
+Every fetch method has an async twin that runs the sync call in a
+worker thread, so asyncio event loops never block on network I/O:
+
+```python
+items = await client.fetch_billing_items_by_billing_cycle_async("2025-12")
+amortized = await client.fetch_amortized_billing_items_async("2025-12")
+```
+
+Same parameters, same return value.
 
 ### Authentication
 

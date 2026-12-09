@@ -14,16 +14,43 @@
 
 """Huawei Cloud billing client using BSS API."""
 
+import logging
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
+import requests
 from huaweicloudsdkbss.v2 import BssClient, ShowCustomerMonthlySumRequest
 from huaweicloudsdkcore.auth.credentials import BasicCredentials
+from huaweicloudsdkcore.exceptions import (  # type: ignore[import-untyped]
+    ServiceResponseException,
+)
 from huaweicloudsdkcore.http.http_config import HttpConfig
 
+from cloud_billing.common.async_utils import async_call
 from cloud_billing.common.models import BillingItem
+from cloud_billing.common.retry import (
+    DEFAULT_BACKOFF_SECONDS,
+    DEFAULT_MAX_RETRIES,
+    DEFAULT_RETRYABLE_HTTP_STATUSES,
+    RetryConfig,
+    retry_call,
+)
 
 from .types import MonthlyBillItem, MonthlyBillResponse
+
+log = logging.getLogger(__name__)
+
+
+def _is_retryable(error: BaseException) -> bool:
+    """Classify SDK errors for the shared retry loop.
+
+    ServiceResponseException carries the HTTP status; status 0 means the
+    request never reached the service (network failure). Both that and
+    5xx retry. Raw network exceptions may leak through the SDK wrapper.
+    """
+    if isinstance(error, ServiceResponseException):
+        return error.status_code == 0 or error.status_code in DEFAULT_RETRYABLE_HTTP_STATUSES
+    return isinstance(error, (requests.RequestException, ConnectionError, TimeoutError))
 
 
 class HuaweiCloudClient:
@@ -33,15 +60,27 @@ class HuaweiCloudClient:
         secret_key: str,
         domain_id: str,
         region_id: str = "cn-east-3",
+        timeout: int = 60,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
     ) -> None:
         self.access_key = access_key
         self.secret_key = secret_key
         self.domain_id = domain_id
         self.region_id = region_id
+        self.timeout = timeout
+        self.max_retries = max_retries
+        self.retry_backoff_seconds = retry_backoff_seconds
+        self._retry_config = RetryConfig(
+            max_retries=max_retries,
+            backoff_seconds=tuple(retry_backoff_seconds),
+            retryable_http_statuses=DEFAULT_RETRYABLE_HTTP_STATUSES,
+        )
 
         credentials = BasicCredentials(access_key, secret_key, domain_id)
         config = HttpConfig.get_default_config()
         config.ignore_ssl_verification = False
+        config.timeout = timeout
 
         self._bss_client = (
             BssClient.new_builder()
@@ -117,7 +156,7 @@ class HuaweiCloudClient:
             request.offset = offset
             request.limit = limit
 
-            raw_response = self._bss_client.show_customer_monthly_sum(request)
+            raw_response = self._call_with_retry(request)
             response_dict = self._response_to_dict(raw_response)
             response = MonthlyBillResponse.model_validate(response_dict)
 
@@ -142,6 +181,24 @@ class HuaweiCloudClient:
         except Exception as e:
             return None, str(e)
 
+    def _call_with_retry(self, request):
+        """Call show_customer_monthly_sum with transient-failure retry.
+
+        Retryable errors (network failures, 5xx) are retried with
+        backoff; after max_retries the last error propagates and the
+        (None, error) contract of _fetch_monthly_summary turns it into
+        an error string.
+        """
+        return retry_call(
+            lambda: self._bss_client.show_customer_monthly_sum(request),
+            self._retry_config,
+            is_retryable=_is_retryable,
+            on_retry=self._on_retry,
+        )
+
+    def _on_retry(self, error: BaseException, attempt: int, max_retries: int) -> None:
+        log.warning("Request failed (%s), retry %d/%d", error, attempt, max_retries)
+
     def _response_to_dict(self, raw_response) -> dict:
         """Convert SDK response object to a plain dict for Pydantic validation."""
         if hasattr(raw_response, "to_dict"):
@@ -155,3 +212,7 @@ class HuaweiCloudClient:
             "total_count": data.get("total_count", 0),
             "currency": data.get("currency", "CNY"),
         }
+
+    # Async API: each twin runs its sync method in a worker thread.
+    query_monthly_bill_summary_async = async_call(query_monthly_bill_summary)
+    query_monthly_bills_async = async_call(query_monthly_bills)
