@@ -63,6 +63,35 @@ for item in amortized_items:
     print(f"Status: {item.AmortizationStatus}")
 ```
 
+### Unified Billing Model
+
+Both APIs also come in a normalized flavor that returns the
+provider-neutral `BillingItem` model from `cloud_billing.common.models`,
+so code written against one cloud provider works unchanged with others:
+
+```python
+# Normalized instance bill
+items = client.fetch_billing_items_by_billing_cycle(billing_cycle="2024-01")
+# Normalized amortized cost
+amortized = client.fetch_amortized_billing_items(billing_cycle="2024-01")
+
+for item in items:
+    print(f"Service: {item.product_name}")
+    print(f"Instance ID: {item.instance_id}")
+    print(f"Cost: {item.amount} {item.currency}")
+    print(f"Tags: {item.tags}")
+    print(f"Billing Date: {item.billing_date}")
+```
+
+`BillingItem` fields: `billing_cycle`, `billing_date`, `product_name`,
+`product_code`, `instance_id`, `amount`, `currency`, `tags`, `region`,
+`usage`, `usage_unit`, `subscription_type`, `account_id`, `account_name`.
+Fields a provider does not report stay `None` (default values for
+`amount` and `tags`). The original provider-typed methods
+(`fetch_instance_bill_by_billing_cycle`,
+`fetch_instance_amortized_cost_by_amortization_period`) keep their exact
+behavior.
+
 ## Pagination
 
 The client automatically handles pagination for large datasets:

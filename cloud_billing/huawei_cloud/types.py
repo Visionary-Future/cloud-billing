@@ -18,7 +18,7 @@ from typing import List, Optional
 
 from pydantic import BaseModel, field_validator
 
-from cloud_billing.common.types import BillingItem
+from cloud_billing.common.models import BillingItem
 
 
 class MonthlyBillItem(BaseModel):
@@ -74,7 +74,7 @@ class MonthlyBillItem(BaseModel):
         """
         return BillingItem(
             billing_cycle=self.bill_cycle,
-            product=self.service_type_name or self.resource_type_name,
+            product_name=self.service_type_name or self.resource_type_name,
             instance_id=None,
             amount=self.consume_amount,
             currency=currency,

@@ -26,6 +26,7 @@ from cloud_billing.alibaba_cloud.client import (
 )
 from cloud_billing.alibaba_cloud.exceptions import APIError, InvalidResponseError
 from cloud_billing.alibaba_cloud.types import AmortizedItem, QueryInstanceBillItem
+from cloud_billing.common.models import BillingItem
 
 
 def _make_bill_item(iid: str = "i-bp1234567890", product: str = "ECS") -> dict:
@@ -598,3 +599,187 @@ class TestGetCredentials:
         assert creds["AccessKeyId"] == "test_key_id"
         assert creds["AccessKeySecret"] == "test_key_secret"
         assert creds["RegionId"] == "cn-hangzhou"
+
+
+# ---------------------------------------------------------------------------
+# to_billing_item normalization
+# ---------------------------------------------------------------------------
+class TestQueryInstanceBillItemToBillingItem:
+    def _item(self, **overrides) -> QueryInstanceBillItem:
+        payload = _make_bill_item("i-001", "ECS")
+        payload.update(overrides)
+        return QueryInstanceBillItem(**payload)
+
+    def test_full_mapping(self):
+        item = self._item(
+            Tag="key:Environment value:PROD; key:Role value:App",
+        )
+
+        billing = item.to_billing_item("2025-12")
+
+        assert isinstance(billing, BillingItem)
+        assert billing.billing_cycle == "2025-12"
+        assert billing.billing_date == "2025-12-01"
+        assert billing.product_name == "ECS"
+        assert billing.product_code == "ecs"
+        assert billing.instance_id == "i-001"
+        assert billing.amount == 100.5
+        assert billing.currency == "CNY"
+        assert billing.tags == {"Environment": "PROD", "Role": "App"}
+        assert billing.region == "cn-hangzhou"
+        assert billing.usage == "24"
+        assert billing.usage_unit == "h"
+        assert billing.subscription_type == "PayAsYouGo"
+        assert billing.account_id == "123456"
+        assert billing.account_name == "test-account"
+
+    def test_empty_tag_gives_empty_dict(self):
+        billing = self._item(Tag="").to_billing_item("2025-12")
+        assert billing.tags == {}
+
+    def test_malformed_tag_gives_empty_dict(self, caplog):
+        billing = self._item(Tag="not-a-tag-string").to_billing_item("2025-12")
+        assert billing.tags == {}
+        assert any("malformed tag" in r.message for r in caplog.records)
+
+    def test_empty_strings_normalized_to_none(self):
+        item = self._item(
+            Currency="", Usage="", UsageUnit="", Region="", SubscriptionType="", BillAccountName=""
+        )
+        billing = item.to_billing_item("2025-12")
+        assert billing.currency is None
+        assert billing.usage is None
+        assert billing.usage_unit is None
+        assert billing.region is None
+        assert billing.subscription_type is None
+        assert billing.account_name is None
+
+
+class TestAmortizedItemToBillingItem:
+    def test_full_mapping(self):
+        payload = _make_amortized_item("i-amor-001")
+        payload["Tag"] = "key:Environment value:PROD"
+        item = AmortizedItem(**payload)
+
+        billing = item.to_billing_item()
+
+        assert isinstance(billing, BillingItem)
+        assert billing.billing_cycle == "2025-12"
+        assert billing.billing_date is None
+        assert billing.product_name == "ECS"
+        assert billing.product_code == "ecs"
+        assert billing.instance_id == "i-amor-001"
+        assert billing.amount == 100.0
+        assert billing.currency is None
+        assert billing.tags == {"Environment": "PROD"}
+        assert billing.region == "cn-hangzhou"
+        assert billing.usage is None
+        assert billing.usage_unit is None
+        assert billing.subscription_type == "PayAsYouGo"
+        assert billing.account_id == "123456"
+        assert billing.account_name == "test-account"
+
+
+# ---------------------------------------------------------------------------
+# fetch_billing_items_by_billing_cycle
+# ---------------------------------------------------------------------------
+class TestFetchBillingItems:
+    def test_single_page_normalized(self, client):
+        client.make_request = MagicMock(return_value=_make_bill_response([_make_bill_item("i-001")]))
+
+        result = client.fetch_billing_items_by_billing_cycle("2025-12")
+
+        assert len(result) == 1
+        assert isinstance(result[0], BillingItem)
+        assert result[0].billing_cycle == "2025-12"
+        assert result[0].instance_id == "i-001"
+
+    def test_multi_page(self, client):
+        page1 = [_make_bill_item("i-001")]
+        page2 = [_make_bill_item("i-002", "RDS")]
+        client.make_request = MagicMock(
+            side_effect=[
+                _make_bill_response(page1, next_token="token-page2"),
+                _make_bill_response(page2),
+            ]
+        )
+
+        result = client.fetch_billing_items_by_billing_cycle("2025-12")
+
+        assert len(result) == 2
+        assert all(isinstance(item, BillingItem) for item in result)
+        assert [item.instance_id for item in result] == ["i-001", "i-002"]
+
+    def test_empty_result(self, client):
+        client.make_request = MagicMock(return_value=_make_bill_response([]))
+
+        result = client.fetch_billing_items_by_billing_cycle("2025-12")
+
+        assert result == []
+
+    def test_invalid_billing_cycle_raises(self, client):
+        with pytest.raises(ValueError, match="Invalid billing cycle format"):
+            client.fetch_billing_items_by_billing_cycle("bad-cycle")
+
+    def test_delegates_billing_date_and_page_size(self, client):
+        client.fetch_instance_bill_by_billing_cycle = MagicMock(
+            return_value=[QueryInstanceBillItem(**_make_bill_item("i-001"))]
+        )
+
+        result = client.fetch_billing_items_by_billing_cycle(
+            "2025-12", billing_date="2025-12-15", max_page_size=50
+        )
+
+        client.fetch_instance_bill_by_billing_cycle.assert_called_once_with(
+            billing_cycle="2025-12", billing_date="2025-12-15", max_page_size=50
+        )
+        assert isinstance(result[0], BillingItem)
+
+
+# ---------------------------------------------------------------------------
+# fetch_amortized_billing_items
+# ---------------------------------------------------------------------------
+class TestFetchAmortizedBillingItems:
+    def test_single_page_normalized(self, client):
+        client.make_request = MagicMock(
+            return_value=_make_amortized_response([_make_amortized_item("i-amor-001")])
+        )
+
+        result = client.fetch_amortized_billing_items("2025-12")
+
+        assert len(result) == 1
+        assert isinstance(result[0], BillingItem)
+        assert result[0].billing_cycle == "2025-12"
+        assert result[0].instance_id == "i-amor-001"
+
+    def test_multi_page(self, client):
+        page1 = [_make_amortized_item("i-page1")]
+        page2 = [_make_amortized_item("i-page2")]
+        client.make_request = MagicMock(
+            side_effect=[
+                _make_amortized_response(page1, next_token="token-next"),
+                _make_amortized_response(page2),
+            ]
+        )
+
+        result = client.fetch_amortized_billing_items("2025-12")
+
+        assert len(result) == 2
+        assert all(isinstance(item, BillingItem) for item in result)
+
+    def test_empty_result(self, client):
+        client.make_request = MagicMock(return_value=_make_amortized_response([]))
+
+        result = client.fetch_amortized_billing_items("2025-12")
+
+        assert result == []
+
+    def test_invalid_billing_cycle_raises(self, client):
+        with pytest.raises(ValueError, match="Invalid billing cycle format"):
+            client.fetch_amortized_billing_items("invalid")
+
+    def test_api_error_propagates(self, client):
+        client.make_request = MagicMock(side_effect=RuntimeError("connection timeout"))
+
+        with pytest.raises(APIError, match="Failed to fetch amortized cost data"):
+            client.fetch_amortized_billing_items("2025-12")
