@@ -14,9 +14,10 @@
 
 """Provider-neutral billing models shared by all cloud vendor adapters."""
 
+import re
 from typing import Dict, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class BillingItem(BaseModel):
@@ -36,8 +37,9 @@ class BillingItem(BaseModel):
     billing_date: Optional[str] = None
     """Day within the cycle in YYYY-MM-DD format (daily granularity only)."""
 
-    product_name: str
-    """Human-readable product name, e.g. ``ECS``."""
+    product_name: Optional[str] = None
+    """Human-readable product name, e.g. ``ECS``. ``None`` when the provider
+    does not report one."""
 
     product_code: Optional[str] = None
     """Provider product code, e.g. ``ecs``."""
@@ -72,3 +74,17 @@ class BillingItem(BaseModel):
 
     account_name: Optional[str] = None
     """Provider account display name."""
+
+    @field_validator("billing_cycle")
+    @classmethod
+    def validate_billing_cycle(cls, value: str) -> str:
+        if not re.match(r"^\d{4}-\d{2}$", value):
+            raise ValueError(f"Invalid billing cycle format: {value}, expected YYYY-MM")
+        return value
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def parse_amount(cls, value) -> float:
+        if value is None or value == "":
+            return 0.0
+        return float(value)

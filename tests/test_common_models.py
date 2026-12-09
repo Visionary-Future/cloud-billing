@@ -45,9 +45,21 @@ class TestBillingItemConstruction:
         with pytest.raises(ValidationError):
             BillingItem(product_name="ECS")
 
-    def test_missing_product_name_raises(self):
-        with pytest.raises(ValidationError):
-            BillingItem(billing_cycle="2025-12")
+    def test_product_name_defaults_to_none(self):
+        assert BillingItem(billing_cycle="2025-12").product_name is None
+
+    def test_invalid_billing_cycle_format_raises(self):
+        with pytest.raises(ValidationError, match="Invalid billing cycle format"):
+            BillingItem(billing_cycle="202512", product_name="ECS")
+
+    def test_amount_coerces_strings(self):
+        item = BillingItem(billing_cycle="2025-12", product_name="ECS", amount="12.5")
+        assert item.amount == 12.5
+        assert isinstance(item.amount, float)
+
+    def test_amount_none_becomes_zero(self):
+        item = BillingItem(billing_cycle="2025-12", product_name="ECS", amount=None)
+        assert item.amount == 0.0
 
     def test_full_construction(self):
         item = BillingItem(

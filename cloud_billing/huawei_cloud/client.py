@@ -21,7 +21,7 @@ from huaweicloudsdkbss.v2 import BssClient, ShowCustomerMonthlySumRequest
 from huaweicloudsdkcore.auth.credentials import BasicCredentials
 from huaweicloudsdkcore.http.http_config import HttpConfig
 
-from cloud_billing.common.types import BillingItem
+from cloud_billing.common.models import BillingItem
 
 from .types import MonthlyBillItem, MonthlyBillResponse
 

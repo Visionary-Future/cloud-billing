@@ -66,7 +66,7 @@ class TestToBillingItem:
 
         assert isinstance(billing_item, BillingItem)
         assert billing_item.billing_cycle == "2025-12"
-        assert billing_item.product == "弹性云服务器"
+        assert billing_item.product_name == "弹性云服务器"
         assert billing_item.instance_id is None
         assert billing_item.amount == 100.0
         assert billing_item.currency == "USD"
@@ -76,14 +76,14 @@ class TestToBillingItem:
         raw = _make_bill_item()
         raw["service_type_name"] = None
         item = MonthlyBillItem.model_validate(raw)
-        assert item.to_billing_item().product == "云主机"
+        assert item.to_billing_item().product_name == "云主机"
 
     def test_product_none_when_both_names_missing(self):
         raw = _make_bill_item()
         raw["service_type_name"] = None
         raw["resource_type_name"] = None
         item = MonthlyBillItem.model_validate(raw)
-        assert item.to_billing_item().product is None
+        assert item.to_billing_item().product_name is None
 
 
 class TestQueryMonthlyBills:
@@ -96,7 +96,7 @@ class TestQueryMonthlyBills:
         assert len(result) == 1
         assert isinstance(result[0], BillingItem)
         assert result[0].billing_cycle == "2025-12"
-        assert result[0].product == "弹性云服务器"
+        assert result[0].product_name == "弹性云服务器"
         assert result[0].amount == 100.0
         assert result[0].currency == "USD"
 
