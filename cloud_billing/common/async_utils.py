@@ -17,6 +17,12 @@
 Provider SDKs are synchronous; the async API runs the sync method in a
 worker thread via :func:`asyncio.to_thread` so callers in an event loop
 never block it on network I/O. Same parameters, same return value.
+
+Note: only plain functions get twins, never generators — a generator's
+body executes on iteration, which :func:`asyncio.to_thread` cannot
+offload. And concurrent twins on one client share its underlying
+``requests.Session`` (azure, kubecost), which is not thread-safe; run
+them sequentially or use one client per task.
 """
 
 import asyncio

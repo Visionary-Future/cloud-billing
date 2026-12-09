@@ -356,5 +356,6 @@ class KubecostClient:
         return True, None
 
     # Async API: each twin runs its sync method in a worker thread.
-    get_allocation_data_async = async_call(get_allocation_data)
+    # No twin for get_allocation_data: it is a generator whose body only
+    # executes on iteration, so asyncio.to_thread cannot offload it.
     test_connection_async = async_call(test_connection)
