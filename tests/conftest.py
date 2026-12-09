@@ -116,12 +116,33 @@ def _setup_cloud_sdk_mocks() -> None:
     _ensure_module("boto3")
     sys.modules["boto3"].client = MagicMock()
     sys.modules["boto3"].Session = MagicMock()
+    _ensure_module("botocore.config")
+    sys.modules["botocore.config"].Config = MagicMock
     _ensure_module("botocore.exceptions")
+    for _exc_name in (
+        "ClientError",
+        "EndpointConnectionError",
+        "ConnectTimeoutError",
+        "ReadTimeoutError",
+        "ConnectionClosedError",
+    ):
+        setattr(sys.modules["botocore.exceptions"], _exc_name, type(_exc_name, (Exception,), {}))
 
     # --- Huawei SDK stubs ---
     _ensure_module("huaweicloudsdkcore.auth.credentials")
     sys.modules["huaweicloudsdkcore.auth.credentials"].BasicCredentials = MagicMock
-    _ensure_module("huaweicloudsdkcore.exceptions")
+
+    class _StubServiceResponseException(Exception):
+        def __init__(self, status_code: int = 0, error_code: str = "", error_msg: str = "", request_id: str = None):
+            super().__init__(error_msg)
+            self.status_code = status_code
+            self.error_code = error_code
+            self.error_msg = error_msg
+            self.request_id = request_id
+
+    hw_exc_mod = _ensure_module("huaweicloudsdkcore.exceptions")
+    hw_exc_mod.ServiceResponseException = _StubServiceResponseException
+
     class _StubHttpConfig:
         """Stub for huaweicloudsdkcore.http.http_config.HttpConfig."""
 
@@ -186,10 +207,16 @@ def _setup_cloud_sdk_mocks() -> None:
         sys.modules["tencentcloud.common.credential"].Credential = MagicMock
         _ensure_module("tencentcloud.common.exception")
         _ensure_module("tencentcloud.common.exception.tencent_cloud_sdk_exception")
-        sys.modules["tencentcloud.common.exception.tencent_cloud_sdk_exception"].TencentCloudSDKException = type(
-            "TencentCloudSDKException",
-            (Exception,),
-            {"code": "", "message": "", "requestId": ""},
+
+        class _StubTencentCloudSDKException(Exception):
+            def __init__(self, code: str = "", message: str = "", requestId: str = ""):
+                super().__init__(message)
+                self.code = code
+                self.message = message
+                self.requestId = requestId
+
+        sys.modules["tencentcloud.common.exception.tencent_cloud_sdk_exception"].TencentCloudSDKException = (
+            _StubTencentCloudSDKException
         )
         _ensure_module("tencentcloud.common.profile.client_profile")
         sys.modules["tencentcloud.common.profile.client_profile"].ClientProfile = MagicMock

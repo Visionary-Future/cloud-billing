@@ -17,9 +17,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from tencentcloud.billing.v20180709 import billing_client, models
 from tencentcloud.common import credential
@@ -29,7 +30,16 @@ from tencentcloud.common.exception.tencent_cloud_sdk_exception import (
 from tencentcloud.common.profile.client_profile import ClientProfile
 from tencentcloud.common.profile.http_profile import HttpProfile
 
+from cloud_billing.common.async_utils import async_call
 from cloud_billing.common.models import BillingItem
+from cloud_billing.common.retry import (
+    DEFAULT_BACKOFF_SECONDS,
+    DEFAULT_MAX_RETRIES,
+    DEFAULT_RETRYABLE_HTTP_STATUSES,
+    RetryConfig,
+    RetryExhaustedError,
+    retry_call,
+)
 
 from .types import (
     AccountBalanceItem,
@@ -42,6 +52,29 @@ from .types import (
 )
 
 DEFAULT_MAX_PAGE_SIZE = 300
+
+log = logging.getLogger(__name__)
+
+# Error codes worth retrying. Tencent Cloud does not document a closed
+# list of internal error codes, so this is a best-effort set covering
+# rate limits and internal failures; auth/parameter errors fail fast.
+RETRYABLE_ERROR_CODES = frozenset(
+    {
+        "InternalError",
+        "RequestLimitExceeded",
+        "LimitExceeded",
+        "ResourceInsufficient",
+        "FailedOperation.RequestLimitExceeded",
+    }
+)
+
+
+def _is_retryable(error: BaseException) -> bool:
+    """Classify SDK errors for the shared retry loop."""
+    if not isinstance(error, TencentCloudSDKException):
+        return False
+    code = getattr(error, "code", "") or ""
+    return code in RETRYABLE_ERROR_CODES or code.startswith("InternalError.")
 
 
 @dataclass
@@ -58,15 +91,32 @@ class TencentCloudClient:
     Uses the Billing API (v2018-07-09) with SecretId/SecretKey authentication.
     """
 
-    def __init__(self, secret_id: str, secret_key: str, region: str = "ap-guangzhou") -> None:
+    def __init__(
+        self,
+        secret_id: str,
+        secret_key: str,
+        region: str = "ap-guangzhou",
+        timeout: int = 60,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+    ) -> None:
         self.secret_id = secret_id
         self.secret_key = secret_key
         self.region = region
+        self.timeout = timeout
+        self.max_retries = max_retries
+        self.retry_backoff_seconds = retry_backoff_seconds
+        self._retry_config = RetryConfig(
+            max_retries=max_retries,
+            backoff_seconds=tuple(retry_backoff_seconds),
+            retryable_http_statuses=DEFAULT_RETRYABLE_HTTP_STATUSES,
+        )
 
         cred = credential.Credential(secret_id, secret_key)
 
         http_profile = HttpProfile()
         http_profile.endpoint = "billing.tencentcloudapi.com"
+        http_profile.reqTimeout = timeout
 
         client_profile = ClientProfile()
         client_profile.httpProfile = http_profile
@@ -87,6 +137,38 @@ class TencentCloudClient:
     def _response_to_dict(self, response: Any) -> Dict[str, Any]:
         """Convert a Tencent Cloud SDK response object to a plain dict for Pydantic validation."""
         return json.loads(response.to_json_string())
+
+    def _call_with_retry(self, operation, *, what: str) -> Any:
+        """Call a Billing API operation with transient-failure retry.
+
+        Retryable error codes (internal errors, rate limits) retry with
+        backoff; anything else re-raises immediately. Failures are
+        re-raised wrapped with context in the same shape as before.
+        """
+        try:
+            return retry_call(
+                operation,
+                self._retry_config,
+                is_retryable=_is_retryable,
+                on_retry=self._on_retry,
+            )
+        except RetryExhaustedError as error:
+            last_error = error.last_error
+            raise TencentCloudSDKException(
+                code=last_error.code,
+                message=f"Failed to {what}: {last_error.message}",
+                requestId=last_error.requestId,
+            ) from last_error
+        except TencentCloudSDKException as error:
+            raise TencentCloudSDKException(
+                code=error.code,
+                message=f"Failed to {what}: {error.message}",
+                requestId=error.requestId,
+            ) from error
+
+    def _on_retry(self, error: BaseException, attempt: int, max_retries: int) -> None:
+        code = getattr(error, "code", "") or "unknown"
+        log.warning("Request failed (code %s), retry %d/%d", code, attempt, max_retries)
 
     # ------------------------------------------------------------------
     # DescribeBillDetail — instance-level billing detail
@@ -132,28 +214,23 @@ class TencentCloudClient:
                 pagination=pagination,
             )
 
-            try:
-                response = self._client.DescribeBillDetail(request)
-                response_dict = self._response_to_dict(response)
-                parsed = DescribeBillDetailResponse.model_validate(response_dict)
+            response = self._call_with_retry(
+                lambda: self._client.DescribeBillDetail(request),
+                what="fetch bill detail",
+            )
+            response_dict = self._response_to_dict(response)
+            parsed = DescribeBillDetailResponse.model_validate(response_dict)
 
-                result.extend(parsed.DetailSet)
+            result.extend(parsed.DetailSet)
 
-                if parsed.Total is not None:
-                    if len(result) >= parsed.Total:
-                        break
-                    pagination.offset += pagination.limit
-                else:
-                    if len(parsed.DetailSet) < pagination.limit:
-                        break
-                    pagination.offset += pagination.limit
-
-            except TencentCloudSDKException as e:
-                raise TencentCloudSDKException(
-                    code=e.code,
-                    message=f"Failed to fetch bill detail: {e.message}",
-                    requestId=e.requestId,
-                )
+            if parsed.Total is not None:
+                if len(result) >= parsed.Total:
+                    break
+                pagination.offset += pagination.limit
+            else:
+                if len(parsed.DetailSet) < pagination.limit:
+                    break
+                pagination.offset += pagination.limit
 
         return result
 
@@ -247,28 +324,23 @@ class TencentCloudClient:
             if pay_mode:
                 request.PayMode = pay_mode
 
-            try:
-                response = self._client.DescribeBillResourceSummary(request)
-                response_dict = self._response_to_dict(response)
-                parsed = DescribeBillResourceSummaryResponse.model_validate(response_dict)
+            response = self._call_with_retry(
+                lambda: self._client.DescribeBillResourceSummary(request),
+                what="fetch resource summary",
+            )
+            response_dict = self._response_to_dict(response)
+            parsed = DescribeBillResourceSummaryResponse.model_validate(response_dict)
 
-                result.extend(parsed.ResourceSummarySet)
+            result.extend(parsed.ResourceSummarySet)
 
-                if parsed.Total is not None:
-                    if len(result) >= parsed.Total:
-                        break
-                    pagination.offset += pagination.limit
-                else:
-                    if len(parsed.ResourceSummarySet) < pagination.limit:
-                        break
-                    pagination.offset += pagination.limit
-
-            except TencentCloudSDKException as e:
-                raise TencentCloudSDKException(
-                    code=e.code,
-                    message=f"Failed to fetch resource summary: {e.message}",
-                    requestId=e.requestId,
-                )
+            if parsed.Total is not None:
+                if len(result) >= parsed.Total:
+                    break
+                pagination.offset += pagination.limit
+            else:
+                if len(parsed.ResourceSummarySet) < pagination.limit:
+                    break
+                pagination.offset += pagination.limit
 
         return result
 
@@ -320,17 +392,13 @@ class TencentCloudClient:
         request = models.DescribeBillSummaryByProductRequest()
         request.Month = month
 
-        try:
-            response = self._client.DescribeBillSummaryByProduct(request)
-            response_dict = self._response_to_dict(response)
-            parsed = DescribeBillSummaryByProductResponse.model_validate(response_dict)
-            return parsed.SummaryDetail
-        except TencentCloudSDKException as e:
-            raise TencentCloudSDKException(
-                code=e.code,
-                message=f"Failed to fetch product summary: {e.message}",
-                requestId=e.requestId,
-            )
+        response = self._call_with_retry(
+            lambda: self._client.DescribeBillSummaryByProduct(request),
+            what="fetch product summary",
+        )
+        response_dict = self._response_to_dict(response)
+        parsed = DescribeBillSummaryByProductResponse.model_validate(response_dict)
+        return parsed.SummaryDetail
 
     def fetch_product_summary_billing_items(self, month: str) -> List[BillingItem]:
         """Fetch product summary normalized to the provider-neutral BillingItem.
@@ -363,13 +431,18 @@ class TencentCloudClient:
         """
         request = models.DescribeAccountBalanceRequest()
 
-        try:
-            response = self._client.DescribeAccountBalance(request)
-            response_dict = self._response_to_dict(response)
-            return AccountBalanceItem.model_validate(response_dict)
-        except TencentCloudSDKException as e:
-            raise TencentCloudSDKException(
-                code=e.code,
-                message=f"Failed to fetch account balance: {e.message}",
-                requestId=e.requestId,
-            )
+        response = self._call_with_retry(
+            lambda: self._client.DescribeAccountBalance(request),
+            what="fetch account balance",
+        )
+        response_dict = self._response_to_dict(response)
+        return AccountBalanceItem.model_validate(response_dict)
+
+    # Async API: each twin runs its sync method in a worker thread.
+    describe_bill_detail_async = async_call(describe_bill_detail)
+    fetch_billing_items_by_billing_cycle_async = async_call(fetch_billing_items_by_billing_cycle)
+    describe_bill_resource_summary_async = async_call(describe_bill_resource_summary)
+    fetch_resource_summary_billing_items_async = async_call(fetch_resource_summary_billing_items)
+    describe_bill_summary_by_product_async = async_call(describe_bill_summary_by_product)
+    fetch_product_summary_billing_items_async = async_call(fetch_product_summary_billing_items)
+    describe_account_balance_async = async_call(describe_account_balance)

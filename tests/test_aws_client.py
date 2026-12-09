@@ -66,7 +66,22 @@ class TestInit:
         with patch("boto3.Session") as mock_session:
             mock_session_instance = mock_session.return_value
             AWSCloudClient("AKIATEST", "test-secret", "ap-southeast-1")
-            mock_session_instance.client.assert_called_once_with("ce", region_name="us-east-1")
+            call_args = mock_session_instance.client.call_args
+            assert call_args.args[0] == "ce"
+            assert call_args.kwargs["region_name"] == "us-east-1"
+            assert "config" in call_args.kwargs
+
+    def test_botocore_retries_disabled(self):
+        # botocore's own retries are disabled so the shared retry policy
+        # is the single retry layer (no doubled delays).
+        with patch("boto3.Session"), patch("cloud_billing.aws_cloud.client.BotoConfig") as mock_config:
+            AWSCloudClient("AKIATEST", "test-secret")
+            mock_config.assert_called_once_with(retries={"max_attempts": 1})
+
+    def test_custom_timeouts_passed_to_boto_config(self):
+        with patch("boto3.Session"), patch("cloud_billing.aws_cloud.client.BotoConfig") as mock_config:
+            AWSCloudClient("AKIATEST", "test-secret", connect_timeout=10, read_timeout=30)
+            mock_config.assert_called_once_with(retries={"max_attempts": 1}, connect_timeout=10, read_timeout=30)
 
 
 class TestGetCredentials:

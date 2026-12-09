@@ -15,7 +15,6 @@
 import json
 import logging
 import re
-import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -32,7 +31,16 @@ from aliyunsdkcore.client import (  # type: ignore[import-untyped]
 )
 from pydantic import ValidationError
 
+from cloud_billing.common.async_utils import async_call
 from cloud_billing.common.models import BillingItem
+from cloud_billing.common.retry import (
+    DEFAULT_BACKOFF_SECONDS,
+    DEFAULT_MAX_RETRIES,
+    DEFAULT_RETRYABLE_HTTP_STATUSES,
+    RetryConfig,
+    RetryExhaustedError,
+    retry_call,
+)
 
 from .exceptions import APIError, InvalidResponseError
 from .types import (
@@ -46,11 +54,24 @@ DEFAULT_MAX_PAGE_SIZE = 300
 API_TIMEOUT_SECONDS = 30
 
 # Transient-failure retry: 3 attempts with exponential backoff 1s/2s/4s.
-MAX_RETRIES = 3
-RETRY_BACKOFF_SECONDS = (1.0, 2.0, 4.0)
-RETRYABLE_HTTP_STATUSES = (500, 502, 503, 504)
+# Kept as module constants for backward compatibility; the policy itself
+# lives in cloud_billing.common.retry and is shared by all providers.
+MAX_RETRIES = DEFAULT_MAX_RETRIES
+RETRY_BACKOFF_SECONDS = DEFAULT_BACKOFF_SECONDS
+RETRYABLE_HTTP_STATUSES = DEFAULT_RETRYABLE_HTTP_STATUSES
 
 log = logging.getLogger(__name__)
+
+
+def _is_retryable(error: BaseException) -> bool:
+    """Classify SDK errors for the shared retry loop.
+
+    Server errors retry only on transient HTTP statuses (5xx); network
+    errors (ClientException) always retry. Anything else fails fast.
+    """
+    if isinstance(error, ServerException):
+        return error.http_status in RETRYABLE_HTTP_STATUSES
+    return isinstance(error, ClientException)
 
 
 @dataclass
@@ -82,20 +103,19 @@ class AlibabaCloudClient:
             retry_backoff_seconds: Backoff delays between retries; cycled
                 from the start if fewer entries than retries.
         """
-        if max_retries < 1:
-            raise ValueError(f"max_retries must be >= 1, got {max_retries}")
-        if not retry_backoff_seconds:
-            raise ValueError("retry_backoff_seconds must not be empty")
         self.access_key_id = access_key_id
         self.access_key_secret = access_key_secret
         self.region_id = region_id
         self.timeout = timeout
         self.max_retries = max_retries
         self.retry_backoff_seconds = retry_backoff_seconds
-        self.credentials = AccessKeyCredential(self.access_key_id, self.access_key_secret)
-        self.client = AcsClient(
-            region_id=region_id, credential=self.credentials, timeout=self.timeout
+        self._retry_config = RetryConfig(
+            max_retries=max_retries,
+            backoff_seconds=tuple(retry_backoff_seconds),
+            retryable_http_statuses=RETRYABLE_HTTP_STATUSES,
         )
+        self.credentials = AccessKeyCredential(self.access_key_id, self.access_key_secret)
+        self.client = AcsClient(region_id=region_id, credential=self.credentials, timeout=self.timeout)
 
     def get_credentials(self) -> Dict[str, str]:
         return {
@@ -108,36 +128,39 @@ class AlibabaCloudClient:
         """Send request, retrying transient failures (network errors, 5xx).
 
         Non-retryable errors (4xx, parse errors) raise immediately.
-        Retryable errors exhaust MAX_RETRIES then raise APIError.
+        Retryable errors exhaust max_retries then raise APIError.
         """
-        last_error: Optional[Exception] = None
-        for attempt in range(self.max_retries):
-            if attempt:
-                backoff_index = (attempt - 1) % len(self.retry_backoff_seconds)
-                time.sleep(self.retry_backoff_seconds[backoff_index])
-            try:
-                response = self.client.do_action_with_exception(request)
-                if response:
-                    return json.loads(response)
-                raise ValueError("Empty or invalid response")
-            except json.JSONDecodeError as e:
-                raise ValueError(f"Failed to parse response JSON: {e}") from e
-            except ServerException as e:
-                if e.http_status not in RETRYABLE_HTTP_STATUSES:
-                    raise
-                last_error = e
-                log.warning(
-                    "Request failed with HTTP %s, retry %d/%d",
-                    e.http_status,
-                    attempt + 1,
-                    self.max_retries,
-                )
-            except ClientException as e:
-                last_error = e
-                log.warning(
-                    "Network error %s, retry %d/%d", e, attempt + 1, self.max_retries
-                )
-        raise APIError(f"Request failed after {self.max_retries} attempts: {last_error}") from last_error
+        try:
+            return retry_call(
+                lambda: self._send_once(request),
+                self._retry_config,
+                is_retryable=_is_retryable,
+                on_retry=self._on_retry,
+            )
+        except RetryExhaustedError as error:
+            raise APIError(
+                f"Request failed after {self.max_retries} attempts: {error.last_error}"
+            ) from error.last_error
+
+    def _send_once(self, request: CommonRequest) -> Dict[str, Any]:
+        response = self.client.do_action_with_exception(request)
+        if not response:
+            raise ValueError("Empty or invalid response")
+        try:
+            return json.loads(response)
+        except json.JSONDecodeError as e:
+            raise ValueError(f"Failed to parse response JSON: {e}") from e
+
+    def _on_retry(self, error: BaseException, attempt: int, max_retries: int) -> None:
+        if isinstance(error, ServerException):
+            log.warning(
+                "Request failed with HTTP %s, retry %d/%d",
+                error.http_status,
+                attempt,
+                max_retries,
+            )
+        else:
+            log.warning("Network error %s, retry %d/%d", error, attempt, max_retries)
 
     def fetch_instance_bill_by_billing_cycle(
         self, billing_cycle: str, billing_date: Optional[str] = None, max_page_size: int = DEFAULT_MAX_PAGE_SIZE
@@ -288,3 +311,11 @@ class AlibabaCloudClient:
             return AmortizedResponse.model_validate(response)
         except ValidationError as e:
             raise InvalidResponseError(message=f"Invalid reponse data format: {str(e)}", response_data=response)
+
+    # Async API: each twin runs its sync method in a worker thread.
+    fetch_instance_bill_by_billing_cycle_async = async_call(fetch_instance_bill_by_billing_cycle)
+    fetch_billing_items_by_billing_cycle_async = async_call(fetch_billing_items_by_billing_cycle)
+    fetch_instance_amortized_cost_by_amortization_period_async = async_call(
+        fetch_instance_amortized_cost_by_amortization_period
+    )
+    fetch_amortized_billing_items_async = async_call(fetch_amortized_billing_items)

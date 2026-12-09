@@ -16,16 +16,35 @@ import csv
 import json
 import logging
 import time
-from dataclasses import dataclass
 from collections.abc import Generator
-from typing import Any, Dict, Optional, Tuple
+from dataclasses import dataclass
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 import requests
 from requests_toolbelt.multipart import encoder
 
+from cloud_billing.common.async_utils import async_call
+from cloud_billing.common.retry import (
+    DEFAULT_BACKOFF_SECONDS,
+    DEFAULT_MAX_RETRIES,
+    DEFAULT_RETRYABLE_HTTP_STATUSES,
+    RetryConfig,
+    RetryExhaustedError,
+    retry_call,
+)
+
 from .types import BillingRecord
 
 logger = logging.getLogger(__name__)
+
+
+def _is_retryable(error: BaseException) -> bool:
+    """Classify HTTP errors for the shared retry loop.
+
+    Only network-level failures retry; HTTP status codes (4xx/5xx) are
+    handled by the methods' own response logic, which must stay intact.
+    """
+    return isinstance(error, requests.RequestException)
 
 
 @dataclass
@@ -53,19 +72,39 @@ class AzureCloudClient:
     BILLING_BASE_URL = "https://management.chinacloudapi.cn/providers/Microsoft.Billing/billingAccounts/{}/providers/Microsoft.CostManagement/generateCostDetailsReport"
     POLLING_INTERVAL = 30
 
-    def __init__(self, tenant_id: str, client_id: str, client_secret: str):
+    def __init__(
+        self,
+        tenant_id: str,
+        client_id: str,
+        client_secret: str,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+    ):
         """
         Initialize the Azure Cloud client.
 
         :param tenant_id: Azure tenant ID.
         :param client_id: Application (client) ID.
         :param client_secret: Client secret.
+        :param max_retries: Max attempts per request for transient network failures.
+        :param retry_backoff_seconds: Backoff delays between retries; cycled
+            from the start if fewer entries than retries.
         """
         self.tenant_id = tenant_id
         self.client_id = client_id
         self.client_secret = client_secret
+        self.max_retries = max_retries
+        self.retry_backoff_seconds = retry_backoff_seconds
+        self._retry_config = RetryConfig(
+            max_retries=max_retries,
+            backoff_seconds=tuple(retry_backoff_seconds),
+            retryable_http_statuses=DEFAULT_RETRYABLE_HTTP_STATUSES,
+        )
         self.session = requests.Session()
         self._current_token = None
+
+    def _on_retry(self, error: BaseException, attempt: int, max_retries: int) -> None:
+        logger.warning("Request failed (%s), retry %d/%d", error, attempt, max_retries)
 
     def _prepare_auth_form_data(self) -> encoder.MultipartEncoder:
         """Prepare the multipart form data required for authentication."""
@@ -108,12 +147,19 @@ class AzureCloudClient:
             form = self._prepare_auth_form_data()
 
             headers = {"Content-Type": form.content_type}
-            response = requests.post(token_url, data=form, headers=headers)
+            response = retry_call(
+                lambda: requests.post(token_url, data=form, headers=headers),
+                self._retry_config,
+                is_retryable=_is_retryable,
+                on_retry=self._on_retry,
+            )
 
             token, error = self._validate_token_response(response)
             if not error:
                 self._current_token = token
             return token, error
+        except RetryExhaustedError as e:
+            return None, f"Request failed: {e.last_error}"
         except requests.exceptions.RequestException as e:
             return None, f"Request failed: {str(e)}"
         except Exception as e:
@@ -158,7 +204,12 @@ class AzureCloudClient:
 
             headers = {"Authorization": f"Bearer {use_token}", "Content-Type": "application/json"}
 
-            response = self.session.post(url, headers=headers, json=params)
+            response = retry_call(
+                lambda: self.session.post(url, headers=headers, json=params),
+                self._retry_config,
+                is_retryable=_is_retryable,
+                on_retry=self._on_retry,
+            )
 
             if response.status_code == 202:
                 location = response.headers.get("Location")
@@ -174,6 +225,9 @@ class AzureCloudClient:
                     pass
                 return None, error_msg
 
+        except RetryExhaustedError as e:
+            logger.error("Request failed: %s", e.last_error)
+            return None, f"Request exception: {e.last_error}"
         except requests.exceptions.RequestException as e:
             logger.error("Request failed: %s", e)
             return None, f"Request exception: {str(e)}"
@@ -194,7 +248,12 @@ class AzureCloudClient:
 
         try:
             headers = {"Authorization": f"Bearer {use_token}"}
-            response = self.session.get(location_url, headers=headers, timeout=20)
+            response = retry_call(
+                lambda: self.session.get(location_url, headers=headers, timeout=20),
+                self._retry_config,
+                is_retryable=_is_retryable,
+                on_retry=self._on_retry,
+            )
 
             if response.status_code == 200:
                 try:
@@ -212,6 +271,8 @@ class AzureCloudClient:
                     pass
                 return None, error_msg
 
+        except RetryExhaustedError as e:
+            return None, f"Request exception: {e.last_error}"
         except requests.exceptions.RequestException as e:
             return None, f"Request exception: {str(e)}"
         except Exception as e:
@@ -240,7 +301,12 @@ class AzureCloudClient:
 
         try:
             headers = {"Authorization": f"Bearer {use_token}"}
-            response = self.session.get(location_url, headers=headers, timeout=20)
+            response = retry_call(
+                lambda: self.session.get(location_url, headers=headers, timeout=20),
+                self._retry_config,
+                is_retryable=_is_retryable,
+                on_retry=self._on_retry,
+            )
 
             if response.status_code == 202:
                 return "pending", None, None
@@ -264,6 +330,8 @@ class AzureCloudClient:
 
             return "error", None, f"Unexpected status code: {response.status_code}"
 
+        except RetryExhaustedError as e:
+            return "error", None, f"Request exception: {e.last_error}"
         except requests.exceptions.RequestException as e:
             return "error", None, f"Request exception: {str(e)}"
         except Exception as e:
@@ -288,7 +356,12 @@ class AzureCloudClient:
             retry_count = 0
 
             while retry_count < max_retries:
-                response = self.session.get(location_url, headers=headers, timeout=20)
+                response = retry_call(
+                    lambda: self.session.get(location_url, headers=headers, timeout=20),
+                    self._retry_config,
+                    is_retryable=_is_retryable,
+                    on_retry=self._on_retry,
+                )
                 if response.status_code == 200:
                     try:
                         blob_info = self._parse_blob_response(response.text)
@@ -306,6 +379,8 @@ class AzureCloudClient:
                 retry_count += 1
 
             return None, f"Exceeded maximum retries ({max_retries}), CSV download link not yet available"
+        except RetryExhaustedError as e:
+            return None, f"Request exception: {e.last_error}"
         except requests.exceptions.RequestException as e:
             return None, f"Request exception: {str(e)}"
         except Exception as e:
@@ -321,7 +396,9 @@ class AzureCloudClient:
         except Exception as e:
             raise ValueError(f"Error parsing blob info: {str(e)}")
 
-    def download_ri_csv_stream(self, csv_url: str, token: Optional[str] = None) -> Tuple[Optional[requests.Response], Optional[str]]:
+    def download_ri_csv_stream(
+        self, csv_url: str, token: Optional[str] = None
+    ) -> Tuple[Optional[requests.Response], Optional[str]]:
         """
         Stream-download the RI billing CSV file, returning a Response object for line-by-line reading.
         This avoids loading the entire CSV into memory.
@@ -333,7 +410,12 @@ class AzureCloudClient:
         if not use_token:
             return None, "No valid access token provided"
         try:
-            response = self.session.get(csv_url, stream=True, timeout=60)
+            response = retry_call(
+                lambda: self.session.get(csv_url, stream=True, timeout=60),
+                self._retry_config,
+                is_retryable=_is_retryable,
+                on_retry=self._on_retry,
+            )
             if response.status_code == 200:
                 return response, None
             else:
@@ -345,6 +427,8 @@ class AzureCloudClient:
                     pass
                 response.close()
                 return None, error_msg
+        except RetryExhaustedError as e:
+            return None, f"Request exception: {e.last_error}"
         except requests.exceptions.RequestException as e:
             return None, f"Request exception: {str(e)}"
         except Exception as e:
@@ -361,6 +445,14 @@ class AzureCloudClient:
             return response.content, None
         finally:
             response.close()
+
+    # Async API: each twin runs its sync method in a worker thread.
+    get_access_token_async = async_call(get_access_token)
+    refresh_token_async = async_call(refresh_token)
+    get_ri_location_async = async_call(get_ri_location)
+    get_ri_report_async = async_call(get_ri_report)
+    check_ri_report_once_async = async_call(check_ri_report_once)
+    get_ri_csv_url_async = async_call(get_ri_csv_url)
 
     def get_ri_csv_as_json(
         self, location_url: str, token: Optional[str] = None, max_retries: int = 10
