@@ -130,7 +130,21 @@ def _setup_cloud_sdk_mocks() -> None:
 
     # --- Huawei SDK stubs ---
     _ensure_module("huaweicloudsdkcore.auth.credentials")
-    sys.modules["huaweicloudsdkcore.auth.credentials"].BasicCredentials = MagicMock
+
+    class _StubBasicCredentials:
+        """Stub for huaweicloudsdkcore BasicCredentials with chainable project id."""
+
+        def __init__(self, access_key=None, secret_key=None, domain_id=None) -> None:
+            self.ak = access_key
+            self.sk = secret_key
+            self.domain_id = domain_id
+            self.project_id = None
+
+        def with_project_id(self, project_id: str) -> "_StubBasicCredentials":
+            self.project_id = project_id
+            return self
+
+    sys.modules["huaweicloudsdkcore.auth.credentials"].BasicCredentials = _StubBasicCredentials
 
     class _StubServiceResponseException(Exception):
         def __init__(self, status_code: int = 0, error_code: str = "", error_msg: str = "", request_id: str = None):
@@ -185,6 +199,44 @@ def _setup_cloud_sdk_mocks() -> None:
     hw_bss = _ensure_module("huaweicloudsdkbss.v2")
     hw_bss.BssClient = type("BssClient", (), {"new_builder": staticmethod(_StubBssClientBuilder)})
     hw_bss.ShowCustomerMonthlySumRequest = MagicMock
+
+    def _stub_huawei_service(method_name: str, empty_payload: dict):
+        """Register a stub Huawei service client behind the standard builder chain."""
+
+        def _api_method(self, request):
+            resp = MagicMock()
+            resp.to_dict.return_value = empty_payload
+            return resp
+
+        stub_cls = type("_StubServiceClient", (), {method_name: _api_method})
+
+        class _Builder:
+            def with_http_config(self, config):
+                return self
+
+            def with_credentials(self, credentials):
+                return self
+
+            def with_endpoint(self, endpoint: str):
+                return self
+
+            def build(self):
+                return stub_cls()
+
+        return type("_StubServiceClient", (stub_cls,), {"new_builder": staticmethod(_Builder)})
+
+    # CES stubs — batch_list_metric_data returns empty metric data by default.
+    hw_ces = _ensure_module("huaweicloudsdkces.v1")
+    hw_ces.CesClient = _stub_huawei_service("batch_list_metric_data", {"metrics": []})
+    hw_ces.BatchListMetricDataRequest = MagicMock
+    hw_ces.BatchListMetricDataRequestBody = MagicMock
+    hw_ces.MetricInfo = MagicMock
+    hw_ces.MetricsDimension = MagicMock
+
+    # TMS stubs — show_resource_tag returns an empty tag list by default.
+    hw_tms = _ensure_module("huaweicloudsdktms.v1")
+    hw_tms.TmsClient = _stub_huawei_service("show_resource_tag", {"tags": []})
+    hw_tms.ShowResourceTagRequest = MagicMock
 
     _ensure_module("huaweicloudsdkbssintl.v2.region.region_provider")
 
@@ -242,6 +294,22 @@ def _setup_cloud_sdk_mocks() -> None:
                 return MagicMock
 
         tencent_billing_mod.models = _StubModels("models")
+
+        # Monitor service (v2018-07-24) — GetMonitorData for usage metrics.
+        _ensure_module("tencentcloud.monitor")
+        tencent_monitor_mod = _ensure_module("tencentcloud.monitor.v20180724")
+        monitor_client_mod = types.ModuleType("monitor_client")
+        monitor_client_mod.MonitorClient = _StubBillingClient
+        tencent_monitor_mod.monitor_client = monitor_client_mod
+        tencent_monitor_mod.models = _StubModels("models")
+
+        # Tag service (v2018-08-13) — DescribeResourceTagsByResourceIds.
+        _ensure_module("tencentcloud.tag")
+        tencent_tag_mod = _ensure_module("tencentcloud.tag.v20180813")
+        tag_client_mod = types.ModuleType("tag_client")
+        tag_client_mod.TagClient = _StubBillingClient
+        tencent_tag_mod.tag_client = tag_client_mod
+        tencent_tag_mod.models = _StubModels("models")
 
 
 _setup_cloud_sdk_mocks()

@@ -16,9 +16,9 @@ import logging
 from enum import Enum
 from typing import Dict, List, Optional, Union
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
-from cloud_billing.common.models import BillingItem
+from cloud_billing.common.models import BillingItem, BudgetItem, ResourceTagItem
 
 from .utils import parse_aliyun_tag
 
@@ -229,6 +229,97 @@ def _parse_tags(tag: Optional[str]) -> Dict[str, str]:
     except ValueError:
         log.warning("Skipping malformed tag string: %r", tag)
         return {}
+
+
+class CostBudgetInfo(BaseModel):
+    """The ``Budget`` object inside a DescribeCostBudgetsSummary item."""
+
+    BudgetCycleType: Optional[str] = None
+    TotalBudgetAmount: Optional[float] = None
+    BudgetMemo: Optional[str] = None
+
+
+class BudgetCalculatedValues(BaseModel):
+    """The ``CalculatedValues`` object inside a cost budget summary item."""
+
+    ActualConsumeSum: Optional[float] = None
+    ActualAddForecastedAmount: Optional[float] = None
+    ActualAndBudgetComparison: Optional[float] = None
+
+
+class BudgetConsumePeriod(BaseModel):
+    """The ``ConsumePeriod`` object inside a cost budget summary item."""
+
+    ConsumePeriodBegin: Optional[str] = None
+    ConsumePeriodEnd: Optional[str] = None
+
+
+class CostBudgetSummaryItem(BaseModel):
+    """One cost budget summary item from DescribeCostBudgetsSummary."""
+
+    BudgetName: str
+    BudgetStatus: Optional[str] = None
+    BudgetType: Optional[str] = None
+    Budget: Optional[CostBudgetInfo] = None
+    CalculatedValues: Optional[BudgetCalculatedValues] = None
+    ConsumePeriod: Optional[BudgetConsumePeriod] = None
+
+    def to_budget_item(self) -> BudgetItem:
+        """Normalize this item to the provider-neutral :class:`BudgetItem`."""
+        budget = self.Budget or CostBudgetInfo()
+        calculated = self.CalculatedValues or BudgetCalculatedValues()
+        period = self.ConsumePeriod or BudgetConsumePeriod()
+        return BudgetItem(
+            budget_name=self.BudgetName,
+            budget_type=self.BudgetType,
+            cycle_type=budget.BudgetCycleType,
+            period_begin=period.ConsumePeriodBegin,
+            period_end=period.ConsumePeriodEnd,
+            budget_limit=budget.TotalBudgetAmount,
+            actual_spend=calculated.ActualConsumeSum,
+            forecast_spend=calculated.ActualAddForecastedAmount,
+            status=self.BudgetStatus,
+        )
+
+
+class CostBudgetsSummaryData(BaseModel):
+    NextToken: Optional[str] = None
+    Items: List[CostBudgetSummaryItem] = Field(default_factory=list)
+
+
+class CostBudgetsSummaryResponse(BaseModel):
+    RequestId: str
+    Message: str
+    Data: CostBudgetsSummaryData
+    Code: str
+    Success: bool
+
+
+class TagEntry(BaseModel):
+    """One key-value tag on a resource."""
+
+    Key: str
+    Value: Optional[str] = None
+
+
+class TagResourceEntry(BaseModel):
+    """One resource and its tags from the TAG service ListTagResources."""
+
+    ResourceARN: str
+    Tags: List[TagEntry] = Field(default_factory=list)
+
+    def to_resource_tag_item(self) -> ResourceTagItem:
+        """Normalize this entry to the provider-neutral :class:`ResourceTagItem`."""
+        return ResourceTagItem(
+            resource_id=self.ResourceARN,
+            tags={tag.Key: tag.Value or "" for tag in self.Tags},
+        )
+
+
+class ListTagResourcesResponse(BaseModel):
+    NextToken: Optional[str] = None
+    TagResources: List[TagResourceEntry] = Field(default_factory=list)
+    RequestId: str
 
 
 def _to_billing_item(

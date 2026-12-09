@@ -283,3 +283,40 @@ billing_items = client.fetch_instance_bill_by_billing_cycle("2024-01")
 - [API Reference](../api/alibaba-cloud.md) - Detailed API documentation
 - [Examples](../examples.md) - More usage examples
 - [Common Utilities](../api/common.md) - Shared utilities and helpers
+
+## Budget / Usage / Tag 拉取
+
+账单金额之外，SDK 还能拉预算、资源用量和资源标签三类数据，全部归一化到
+`cloud_billing.common.models` 里的 `BudgetItem` / `UsageItem` / `ResourceTagItem`。
+SDK 只负责"拉"，预算执行率对比、闲置分析等是使用方的事。
+
+```python
+from cloud_billing.alibaba_cloud import AlibabaCloudClient
+
+client = AlibabaCloudClient("ak", "sk", region_id="cn-hangzhou")
+
+# 预算（成本管理-预算概要，DescribeCostBudgetsSummary）
+budgets = client.fetch_budgets(budget_status="notOverdue")
+for b in budgets:
+    print(b.budget_name, b.budget_limit, b.actual_spend)
+
+# 资源用量（云监控 DescribeMetricList，时间参数为 epoch 毫秒）
+usage = client.fetch_usage_metrics(
+    namespace="acs_ecs_dashboard",
+    metric_name="CPUUtilization",
+    start_time=1767225600000,
+    end_time=1767229200000,
+    period=60,
+    dimensions={"instanceId": "i-bp1..."},
+    statistic="Average",
+)
+
+# 资源标签（标签服务 ListTagResources）
+tags = client.fetch_resource_tags(
+    ["arn:acs:ecs:cn-hangzhou:123456:instance/i-bp1..."]
+)
+```
+
+注意：`fetch_budgets` 依赖 `DescribeCostBudgetsSummary`，该接口目前灰度开放，
+未开通的账号会收到 API 报错；`fetch_usage_metrics` 的 namespace/metric 需与
+云监控产品线一致（ECS 为 `acs_ecs_dashboard`）。

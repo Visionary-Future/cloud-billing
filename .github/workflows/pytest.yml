@@ -69,6 +69,24 @@ jobs:
             assert "cloud-billing[alibaba]" in str(e), e
         PY
 
+  extras-test:
+    # Runs the suite with the real vendor SDKs installed (all extras).
+    # The stub-based jobs above cannot catch SDK API mismatches like
+    # constructor signatures; this job can.
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install package with all vendor extras
+      run: |
+        python -m pip install --upgrade pip
+        pip install pytest pytest-cov pytest-xdist
+        pip install -e ".[alibaba,aws,huawei,tencent]"
+    - name: Run tests against real vendor SDKs
+      run: pytest tests/ -q
+
   build:
     runs-on: ubuntu-latest
     steps:

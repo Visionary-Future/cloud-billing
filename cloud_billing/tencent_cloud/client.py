@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence
 
 from tencentcloud.billing.v20180709 import billing_client, models
+from tencentcloud.monitor.v20180724 import monitor_client, models as monitor_models
+from tencentcloud.tag.v20180813 import tag_client, models as tag_models
 from tencentcloud.common import credential
 from tencentcloud.common.exception.tencent_cloud_sdk_exception import (
     TencentCloudSDKException,
@@ -31,7 +33,8 @@ from tencentcloud.common.profile.client_profile import ClientProfile
 from tencentcloud.common.profile.http_profile import HttpProfile
 
 from cloud_billing.common.async_utils import async_call
-from cloud_billing.common.models import BillingItem
+from cloud_billing.common.models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
+from cloud_billing.common.utils import to_iso_timestamp
 from cloud_billing.common.retry import (
     DEFAULT_BACKOFF_SECONDS,
     DEFAULT_MAX_RETRIES,
@@ -49,6 +52,9 @@ from .types import (
     DescribeBillDetailResponse,
     DescribeBillResourceSummaryResponse,
     DescribeBillSummaryByProductResponse,
+    DescribeBudgetResponse,
+    DescribeResourceTagsResponse,
+    GetMonitorDataResponse,
 )
 
 DEFAULT_MAX_PAGE_SIZE = 300
@@ -122,6 +128,20 @@ class TencentCloudClient:
         client_profile.httpProfile = http_profile
 
         self._client = billing_client.BillingClient(cred, region, client_profile)
+
+        monitor_http_profile = HttpProfile()
+        monitor_http_profile.endpoint = "monitor.tencentcloudapi.com"
+        monitor_http_profile.reqTimeout = timeout
+        monitor_client_profile = ClientProfile()
+        monitor_client_profile.httpProfile = monitor_http_profile
+        self._monitor_client = monitor_client.MonitorClient(cred, region, monitor_client_profile)
+
+        tag_http_profile = HttpProfile()
+        tag_http_profile.endpoint = "tag.tencentcloudapi.com"
+        tag_http_profile.reqTimeout = timeout
+        tag_client_profile = ClientProfile()
+        tag_client_profile.httpProfile = tag_http_profile
+        self._tag_client = tag_client.TagClient(cred, region, tag_client_profile)
 
     def get_credentials(self) -> Dict[str, str]:
         return {
@@ -417,6 +437,214 @@ class TencentCloudClient:
         return [item.to_billing_item(billing_cycle=month) for item in items]
 
     # ------------------------------------------------------------------
+    # DescribeBudget — cost center budgets
+    # ------------------------------------------------------------------
+
+    def fetch_budgets(
+        self,
+        page_size: int = 100,
+        budget_id: Optional[str] = None,
+        budget_name: Optional[str] = None,
+        budget_status: Optional[str] = None,
+        cycle_types: Optional[List[str]] = None,
+    ) -> List[BudgetItem]:
+        """Fetch cost center budgets normalized to the provider-neutral BudgetItem.
+
+        Pulls the billing ``DescribeBudget`` API with automatic pagination.
+        Only pulls — comparing actual spend against the budget quota is the
+        caller's business.
+
+        Args:
+            page_size: Records per page.
+            budget_id: Optional budget id filter.
+            budget_name: Optional budget name filter.
+            budget_status: Optional status filter, e.g. ``ACTIVE``.
+            cycle_types: Optional cycle type filters, e.g. ``["MONTH"]``.
+
+        Returns:
+            List of normalized BudgetItem objects.
+
+        Raises:
+            TencentCloudSDKException: When the API request fails.
+        """
+        result: List[BudgetItem] = []
+        page_no = 1
+
+        while True:
+            request = models.DescribeBudgetRequest()
+            request.PageNo = page_no
+            request.PageSize = page_size
+            if budget_id:
+                request.BudgetId = budget_id
+            if budget_name:
+                request.BudgetName = budget_name
+            if budget_status:
+                request.BudgetStatus = budget_status
+            if cycle_types:
+                request.CycleTypes = cycle_types
+
+            response = self._call_with_retry(
+                lambda: self._client.DescribeBudget(request), what="fetch budgets"
+            )
+            response_dict = self._response_to_dict(response)
+            parsed = DescribeBudgetResponse.model_validate(response_dict)
+            records = parsed.Data.Records
+
+            result.extend(record.to_budget_item() for record in records)
+
+            if not records:
+                break
+            if parsed.Data.Total is not None:
+                if len(result) >= parsed.Data.Total:
+                    break
+            elif len(records) < page_size:
+                break
+            page_no += 1
+
+        return result
+
+    # ------------------------------------------------------------------
+    # GetMonitorData — resource usage metrics
+    # ------------------------------------------------------------------
+
+    def fetch_usage_metrics(
+        self,
+        namespace: str,
+        metric_name: str,
+        start_time: str,
+        end_time: str,
+        period: int = 300,
+        instances: Optional[List[Dict[str, str]]] = None,
+    ) -> List[UsageItem]:
+        """Fetch Cloud Monitor datapoints normalized to the provider-neutral UsageItem.
+
+        Pulls the monitor ``GetMonitorData`` API (e.g. namespace ``QCE/CVM``,
+        metric ``CpuUsage``). Only pulls raw metric data — no analysis.
+
+        Args:
+            namespace: Monitor namespace, e.g. ``QCE/CVM``.
+            metric_name: Metric name, e.g. ``CpuUsage``.
+            start_time: Start of the query window as ``YYYY-MM-DD HH:MM:SS``.
+            end_time: End of the query window as ``YYYY-MM-DD HH:MM:SS``.
+            period: Datapoint period in seconds.
+            instances: Optional instance dimension maps, e.g.
+                ``[{"InstanceId": "ins-xxx"}]``.
+
+        Returns:
+            List of normalized UsageItem objects, one per datapoint.
+
+        Raises:
+            TencentCloudSDKException: When the API request fails.
+        """
+        request = monitor_models.GetMonitorDataRequest()
+        request.Namespace = namespace
+        request.MetricName = metric_name
+        request.Period = period
+        request.StartTime = start_time
+        request.EndTime = end_time
+        if instances:
+            monitor_instances = []
+            for dims in instances:
+                # The real SDK models take no constructor kwargs; set
+                # attributes one by one (same style as the billing models).
+                dimensions = []
+                for name, value in dims.items():
+                    dimension = monitor_models.Dimension()
+                    dimension.Name = name
+                    dimension.Value = value
+                    dimensions.append(dimension)
+                instance = monitor_models.Instance()
+                instance.Dimensions = dimensions
+                monitor_instances.append(instance)
+            request.Instances = monitor_instances
+
+        response = self._call_with_retry(
+            lambda: self._monitor_client.GetMonitorData(request), what="fetch usage metrics"
+        )
+        response_dict = self._response_to_dict(response)
+        parsed = GetMonitorDataResponse.model_validate(response_dict)
+
+        result: List[UsageItem] = []
+        for datapoint in parsed.DataPoints:
+            result.extend(
+                datapoint.to_usage_items(
+                    metric_name=metric_name,
+                    namespace=namespace,
+                    region=self.region,
+                )
+            )
+        return result
+
+    # ------------------------------------------------------------------
+    # DescribeResourceTagsByResourceIds — resource tags
+    # ------------------------------------------------------------------
+
+    def fetch_resource_tags(
+        self,
+        service_type: str,
+        resource_prefix: str,
+        resource_ids: List[str],
+        resource_region: Optional[str] = None,
+        category: Optional[str] = None,
+    ) -> List[ResourceTagItem]:
+        """Fetch tags of the given resources normalized to ResourceTagItem.
+
+        Pulls the tag ``DescribeResourceTagsByResourceIds`` API with
+        automatic pagination. Tags are raw provider labels — no attribution
+        logic.
+
+        Args:
+            service_type: Tag service type, e.g. ``cvm``.
+            resource_prefix: Resource prefix, e.g. ``instance``.
+            resource_ids: Resource identifiers (max 50 per API call; longer
+                lists are chunked automatically).
+            resource_region: Region where the resources live; defaults to the
+                client's region.
+            category: Optional tag category filter: ``Custom`` / ``System``.
+
+        Returns:
+            List of normalized ResourceTagItem objects, one per resource.
+
+        Raises:
+            TencentCloudSDKException: When the API request fails.
+        """
+        if not resource_ids:
+            raise ValueError("resource_ids must not be empty")
+
+        region = resource_region or self.region
+        result: List[ResourceTagItem] = []
+
+        for chunk_start in range(0, len(resource_ids), 50):
+            chunk = resource_ids[chunk_start : chunk_start + 50]
+            offset = 0
+            while True:
+                request = tag_models.DescribeResourceTagsByResourceIdsRequest()
+                request.ServiceType = service_type
+                request.ResourcePrefix = resource_prefix
+                request.ResourceIds = chunk
+                request.ResourceRegion = region
+                request.Offset = offset
+                request.Limit = 100
+                if category:
+                    request.Category = category
+
+                response = self._call_with_retry(
+                    lambda: self._tag_client.DescribeResourceTagsByResourceIds(request),
+                    what="fetch resource tags",
+                )
+                response_dict = self._response_to_dict(response)
+                parsed = DescribeResourceTagsResponse.model_validate(response_dict)
+                result.extend(parsed.to_resource_tag_items())
+
+                if parsed.TotalCount is not None and offset + parsed.Limit >= parsed.TotalCount:
+                    break
+                if not parsed.Tags:
+                    break
+                offset += parsed.Limit or 100
+
+        return result
+
+    # ------------------------------------------------------------------
     # DescribeAccountBalance — account balance
     # ------------------------------------------------------------------
 
@@ -446,3 +674,6 @@ class TencentCloudClient:
     describe_bill_summary_by_product_async = async_call(describe_bill_summary_by_product)
     fetch_product_summary_billing_items_async = async_call(fetch_product_summary_billing_items)
     describe_account_balance_async = async_call(describe_account_balance)
+    fetch_budgets_async = async_call(fetch_budgets)
+    fetch_usage_metrics_async = async_call(fetch_usage_metrics)
+    fetch_resource_tags_async = async_call(fetch_resource_tags)

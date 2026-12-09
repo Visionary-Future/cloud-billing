@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from .async_utils import async_call
-from .models import BillingItem
+from .models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
 from .retry import (
     DEFAULT_BACKOFF_SECONDS,
     DEFAULT_MAX_RETRIES,
@@ -25,11 +25,14 @@ from .retry import (
 
 __all__ = [
     "BillingItem",
+    "BudgetItem",
     "DEFAULT_BACKOFF_SECONDS",
     "DEFAULT_MAX_RETRIES",
     "DEFAULT_RETRYABLE_HTTP_STATUSES",
+    "ResourceTagItem",
     "RetryConfig",
     "RetryExhaustedError",
+    "UsageItem",
     "async_call",
     "retry_call",
 ]

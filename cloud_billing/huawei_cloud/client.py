@@ -20,6 +20,14 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import requests
 from huaweicloudsdkbss.v2 import BssClient, ShowCustomerMonthlySumRequest
+from huaweicloudsdkces.v1 import (
+    BatchListMetricDataRequest,
+    BatchListMetricDataRequestBody,
+    CesClient,
+    MetricInfo,
+    MetricsDimension,
+)
+from huaweicloudsdktms.v1 import ShowResourceTagRequest, TmsClient
 from huaweicloudsdkcore.auth.credentials import BasicCredentials
 from huaweicloudsdkcore.exceptions import (  # type: ignore[import-untyped]
     ServiceResponseException,
@@ -27,7 +35,7 @@ from huaweicloudsdkcore.exceptions import (  # type: ignore[import-untyped]
 from huaweicloudsdkcore.http.http_config import HttpConfig
 
 from cloud_billing.common.async_utils import async_call
-from cloud_billing.common.models import BillingItem
+from cloud_billing.common.models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
 from cloud_billing.common.retry import (
     DEFAULT_BACKOFF_SECONDS,
     DEFAULT_MAX_RETRIES,
@@ -36,7 +44,12 @@ from cloud_billing.common.retry import (
     retry_call,
 )
 
-from .types import MonthlyBillItem, MonthlyBillResponse
+from .types import (
+    CesBatchMetricDataResponse,
+    MonthlyBillItem,
+    MonthlyBillResponse,
+    TmsShowResourceTagResponse,
+)
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +76,7 @@ class HuaweiCloudClient:
         timeout: int = 60,
         max_retries: int = DEFAULT_MAX_RETRIES,
         retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+        project_id: Optional[str] = None,
     ) -> None:
         self.access_key = access_key
         self.secret_key = secret_key
@@ -71,6 +85,7 @@ class HuaweiCloudClient:
         self.timeout = timeout
         self.max_retries = max_retries
         self.retry_backoff_seconds = retry_backoff_seconds
+        self.project_id = project_id
         self._retry_config = RetryConfig(
             max_retries=max_retries,
             backoff_seconds=tuple(retry_backoff_seconds),
@@ -87,6 +102,29 @@ class HuaweiCloudClient:
             .with_http_config(config)
             .with_credentials(credentials)
             .with_endpoint("https://bss.myhuaweicloud.com")
+            .build()
+        )
+
+        # CES is a project-level service; pass the project id when known so
+        # the SDK can scope the metric-data endpoint correctly.
+        ces_credentials = credentials
+        if project_id:
+            ces_credentials = BasicCredentials(access_key, secret_key, domain_id).with_project_id(
+                project_id
+            )
+        self._ces_client = (
+            CesClient.new_builder()
+            .with_http_config(config)
+            .with_credentials(ces_credentials)
+            .with_endpoint(f"https://ces.{region_id}.myhuaweicloud.com")
+            .build()
+        )
+
+        self._tms_client = (
+            TmsClient.new_builder()
+            .with_http_config(config)
+            .with_credentials(credentials)
+            .with_endpoint("https://tms.myhuaweicloud.com")
             .build()
         )
 
@@ -213,6 +251,133 @@ class HuaweiCloudClient:
             "currency": data.get("currency", "CNY"),
         }
 
+
+    def fetch_budgets(self) -> List[BudgetItem]:
+        """Huawei Cloud budget pull is not available.
+
+        Huawei Cloud exposes no public OpenAPI for cost center budgets of a
+        regular tenant (``huaweicloudsdkbss`` carries no budget endpoint;
+        budget management is console-only, and the partner
+        ``list_sub_customer_budget`` API only serves distributor-managed
+        sub-accounts). Rather than fabricate a budget from bill summaries —
+        which would be analysis, not a pull — this method raises.
+
+        Raises:
+            NotImplementedError: Always, until Huawei Cloud opens a budget API.
+        """
+        raise NotImplementedError(
+            "Huawei Cloud exposes no public budget query OpenAPI; "
+            "cost center budgets are console-only."
+        )
+
+    def fetch_usage_metrics(
+        self,
+        namespace: str,
+        metric_name: str,
+        start_time: int,
+        end_time: int,
+        period: int = 300,
+        statistic: str = "average",
+        dimensions: Optional[Dict[str, str]] = None,
+    ) -> Tuple[Optional[List[UsageItem]], Optional[str]]:
+        """Fetch CES metric datapoints normalized to the provider-neutral UsageItem.
+
+        Pulls CES ``batch_list_metric_data`` (e.g. namespace ``SYS.ECS``,
+        metric ``cpu_util``) with transient-failure retry. Only pulls raw
+        metric data — no analysis.
+
+        Args:
+            namespace: CES namespace, e.g. ``SYS.ECS``.
+            metric_name: Metric name, e.g. ``cpu_util``.
+            start_time: Start of the query window as epoch milliseconds.
+            end_time: End of the query window as epoch milliseconds.
+            period: Datapoint period in seconds.
+            statistic: Which statistic to read per datapoint: ``average``,
+                ``max``, ``min``, ``sum`` or ``variance``.
+            dimensions: Optional dimension name-value pairs, e.g.
+                ``{"instance_id": "xxx"}``.
+
+        Returns:
+            Tuple of (usage_items, error). One will be None.
+        """
+        try:
+            body = BatchListMetricDataRequestBody(
+                metrics=[
+                    MetricInfo(
+                        namespace=namespace,
+                        metric_name=metric_name,
+                        dimensions=[
+                            MetricsDimension(name=key, value=value)
+                            for key, value in (dimensions or {}).items()
+                        ],
+                    )
+                ],
+                period=str(period),
+                filter=statistic,
+                _from=start_time,
+                to=end_time,
+            )
+            request = BatchListMetricDataRequest(body=body)
+            raw_response = retry_call(
+                lambda: self._ces_client.batch_list_metric_data(request),
+                self._retry_config,
+                is_retryable=_is_retryable,
+                on_retry=self._on_retry,
+            )
+            data = raw_response.to_dict() if hasattr(raw_response, "to_dict") else {"metrics": []}
+            parsed = CesBatchMetricDataResponse.model_validate(data)
+
+            items: List[UsageItem] = []
+            for metric in parsed.metrics:
+                items.extend(metric.to_usage_items(statistic=statistic, region_id=self.region_id))
+            return items, None
+        except Exception as e:
+            return None, str(e)
+
+    def fetch_resource_tags(
+        self,
+        resource_type: str,
+        resource_ids: Sequence[str],
+        project_id: Optional[str] = None,
+    ) -> Tuple[Optional[List[ResourceTagItem]], Optional[str]]:
+        """Fetch tags of the given resources normalized to ResourceTagItem.
+
+        Pulls TMS ``show_resource_tag`` once per resource id (the API is
+        per-resource), each call with transient-failure retry. Tags are raw
+        provider labels — no attribution logic.
+
+        Args:
+            resource_type: TMS resource type, e.g. ``ecs`` or ``vpc``.
+            resource_ids: Resource identifiers.
+            project_id: Project id, required for region-level resources.
+
+        Returns:
+            Tuple of (resource_tag_items, error). One will be None.
+        """
+        try:
+            items: List[ResourceTagItem] = []
+            for resource_id in resource_ids:
+                request = ShowResourceTagRequest(
+                    resource_id=resource_id,
+                    resource_type=resource_type,
+                    project_id=project_id,
+                )
+                raw_response = retry_call(
+                    lambda: self._tms_client.show_resource_tag(request),
+                    self._retry_config,
+                    is_retryable=_is_retryable,
+                    on_retry=self._on_retry,
+                )
+                data = raw_response.to_dict() if hasattr(raw_response, "to_dict") else {"tags": []}
+                parsed = TmsShowResourceTagResponse.model_validate(data)
+                items.append(parsed.to_resource_tag_item(resource_id))
+            return items, None
+        except Exception as e:
+            return None, str(e)
+
     # Async API: each twin runs its sync method in a worker thread.
+    fetch_usage_metrics_async = async_call(fetch_usage_metrics)
+    fetch_resource_tags_async = async_call(fetch_resource_tags)
+
     query_monthly_bill_summary_async = async_call(query_monthly_bill_summary)
     query_monthly_bills_async = async_call(query_monthly_bills)

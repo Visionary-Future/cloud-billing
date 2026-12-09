@@ -182,3 +182,36 @@ except ValueError as e:
 - [Examples](../examples.md) - More usage examples
 - [AWS Cost Explorer API Docs](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/)
 - [Boto3 Cost Explorer Client](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ce.html)
+
+## Budget / Usage / Tag 拉取
+
+账单之外，SDK 还能拉预算、CloudWatch 用量和资源标签，归一化到
+`cloud_billing.common.models` 里的 `BudgetItem` / `UsageItem` / `ResourceTagItem`。
+SDK 只负责"拉"，预算执行率对比、闲置分析等是使用方的事。
+
+```python
+from datetime import datetime, timedelta, timezone
+from cloud_billing.aws_cloud import AWSCloudClient
+
+client = AWSCloudClient("AKIA...", "secret")
+
+# 预算（AWS Budgets）
+budgets = client.fetch_budgets(account_id="123456789012")
+
+# 用量（CloudWatch GetMetricStatistics）
+usage = client.fetch_usage_metrics(
+    namespace="AWS/EC2",
+    metric_name="CPUUtilization",
+    statistic="Average",
+    start_time=datetime.now(timezone.utc) - timedelta(hours=1),
+    end_time=datetime.now(timezone.utc),
+    period=300,
+    dimensions={"InstanceId": "i-0abc..."},
+)
+
+# 资源标签（Resource Groups Tagging API）
+tags = client.fetch_resource_tags(tag_filters=[{"Key": "env", "Values": ["prod"]}])
+```
+
+需要的 IAM 权限：`budgets:DescribeBudgets`、`cloudwatch:GetMetricStatistics`、
+`tag:GetResources`。

@@ -12,13 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Pydantic models for Huawei Cloud BSS API responses."""
+"""Pydantic models for Huawei Cloud BSS/CES/TMS API responses."""
 
-from typing import List, Optional
+from typing import Dict, List, Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
-from cloud_billing.common.models import BillingItem
+from cloud_billing.common.models import BillingItem, ResourceTagItem, UsageItem
+from cloud_billing.common.utils import to_iso_timestamp
 
 
 class MonthlyBillItem(BaseModel):
@@ -87,3 +88,85 @@ class MonthlyBillResponse(BaseModel):
     bill_sums: List[MonthlyBillItem] = []
     total_count: int = 0
     currency: str = "CNY"
+
+
+class CesDatapoint(BaseModel):
+    """One CES metric datapoint (Datapoint in the CES API)."""
+
+    max: Optional[float] = None
+    min: Optional[float] = None
+    average: Optional[float] = None
+    sum: Optional[float] = None
+    variance: Optional[float] = None
+    timestamp: Optional[int] = None
+    unit: Optional[str] = None
+
+
+class CesMetricData(BaseModel):
+    """One metric series returned by BatchListMetricData (BatchMetricData)."""
+
+    namespace: Optional[str] = None
+    metric_name: Optional[str] = None
+    unit: Optional[str] = None
+    dimensions: List[Dict[str, str]] = Field(default_factory=list)
+    datapoints: List[CesDatapoint] = Field(default_factory=list)
+
+    def to_usage_items(
+        self,
+        statistic: str = "average",
+        region_id: Optional[str] = None,
+    ) -> List[UsageItem]:
+        """Normalize the datapoints of this series to UsageItem objects.
+
+        The ``dimensions`` list carries ``{"name": ..., "value": ...}``
+        entries; the first value becomes the instance id when present.
+        """
+        instance_id = next(
+            (dim.get("value") for dim in self.dimensions if dim.get("name") == "instance_id"),
+            None,
+        )
+        if instance_id is None:
+            instance_id = next(
+                (dim.get("value") for dim in self.dimensions if dim.get("value") is not None),
+                None,
+            )
+
+        return [
+            UsageItem(
+                metric_name=self.metric_name or "",
+                namespace=self.namespace,
+                instance_id=instance_id,
+                region=region_id,
+                timestamp=to_iso_timestamp(datapoint.timestamp),
+                value=getattr(datapoint, statistic, None),
+                statistic=statistic,
+                unit=datapoint.unit or self.unit,
+            )
+            for datapoint in self.datapoints
+        ]
+
+
+class CesBatchMetricDataResponse(BaseModel):
+    """Wrapper for the BatchListMetricData API response."""
+
+    metrics: List[CesMetricData] = Field(default_factory=list)
+
+
+class TmsTagVo(BaseModel):
+    """One resource tag from the TMS ShowResourceTag API."""
+
+    key: str
+    value: Optional[str] = None
+
+
+class TmsShowResourceTagResponse(BaseModel):
+    """Wrapper for the TMS ShowResourceTag API response."""
+
+    tags: List[TmsTagVo] = Field(default_factory=list)
+
+    def to_resource_tag_item(self, resource_id: str) -> ResourceTagItem:
+        """Normalize the tag list to the provider-neutral :class:`ResourceTagItem`."""
+        return ResourceTagItem(
+            resource_id=resource_id,
+            tags={tag.key: tag.value or "" for tag in self.tags},
+        )
