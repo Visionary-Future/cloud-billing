@@ -35,6 +35,7 @@ from huaweicloudsdkcore.exceptions import (  # type: ignore[import-untyped]
 from huaweicloudsdkcore.http.http_config import HttpConfig
 
 from cloud_billing.common.async_utils import async_call
+from cloud_billing.common.credentials import HuaweiCredentials
 from cloud_billing.common.models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
 from cloud_billing.common.retry import (
     DEFAULT_BACKOFF_SECONDS,
@@ -69,18 +70,31 @@ def _is_retryable(error: BaseException) -> bool:
 class HuaweiCloudClient:
     def __init__(
         self,
-        access_key: str,
-        secret_key: str,
-        domain_id: str,
+        access_key: Optional[str] = None,
+        secret_key: Optional[str] = None,
+        domain_id: Optional[str] = None,
         region_id: str = "cn-east-3",
         timeout: int = 60,
         max_retries: int = DEFAULT_MAX_RETRIES,
         retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
         project_id: Optional[str] = None,
+        *,
+        credentials: Optional[HuaweiCredentials] = None,
     ) -> None:
-        self.access_key = access_key
-        self.secret_key = secret_key
-        self.domain_id = domain_id
+        """Create a Huawei Cloud billing client.
+
+        Credentials may be passed positionally (backward compatible) or as a
+        single ``credentials=HuaweiCredentials(...)`` object; see
+        docs/authentication.md.
+        """
+        if credentials is None:
+            credentials = HuaweiCredentials(
+                access_key=access_key, secret_key=secret_key, domain_id=domain_id
+            )
+        self.credentials = credentials
+        self.access_key = credentials.access_key
+        self.secret_key = credentials.secret_key
+        self.domain_id = credentials.domain_id
         self.region_id = region_id
         self.timeout = timeout
         self.max_retries = max_retries
@@ -92,7 +106,9 @@ class HuaweiCloudClient:
             retryable_http_statuses=DEFAULT_RETRYABLE_HTTP_STATUSES,
         )
 
-        credentials = BasicCredentials(access_key, secret_key, domain_id)
+        sdk_credentials = BasicCredentials(
+            self.access_key, self.secret_key, self.domain_id
+        )
         config = HttpConfig.get_default_config()
         config.ignore_ssl_verification = False
         config.timeout = timeout
@@ -100,18 +116,18 @@ class HuaweiCloudClient:
         self._bss_client = (
             BssClient.new_builder()
             .with_http_config(config)
-            .with_credentials(credentials)
+            .with_credentials(sdk_credentials)
             .with_endpoint("https://bss.myhuaweicloud.com")
             .build()
         )
 
         # CES is a project-level service; pass the project id when known so
         # the SDK can scope the metric-data endpoint correctly.
-        ces_credentials = credentials
+        ces_credentials = sdk_credentials
         if project_id:
-            ces_credentials = BasicCredentials(access_key, secret_key, domain_id).with_project_id(
-                project_id
-            )
+            ces_credentials = BasicCredentials(
+                self.access_key, self.secret_key, self.domain_id
+            ).with_project_id(project_id)
         self._ces_client = (
             CesClient.new_builder()
             .with_http_config(config)
@@ -135,6 +151,25 @@ class HuaweiCloudClient:
             "DomainId": self.domain_id,
             "RegionId": self.region_id,
         }
+
+    @classmethod
+    def from_env(
+        cls,
+        region_id: str = "cn-east-3",
+        timeout: int = 60,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+        project_id: Optional[str] = None,
+    ) -> "HuaweiCloudClient":
+        """Create a client from HUAWEI_ACCESS_KEY / HUAWEI_SECRET_KEY / HUAWEI_DOMAIN_ID."""
+        return cls(
+            region_id=region_id,
+            timeout=timeout,
+            max_retries=max_retries,
+            retry_backoff_seconds=retry_backoff_seconds,
+            project_id=project_id,
+            credentials=HuaweiCredentials.from_env(),
+        )
 
     def _validate_billing_cycle(self, bill_cycle: str) -> None:
         if not re.match(r"^\d{4}-\d{2}$", bill_cycle):

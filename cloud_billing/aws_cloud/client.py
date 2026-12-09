@@ -30,6 +30,7 @@ from botocore.exceptions import (  # type: ignore[import-untyped]
 )
 
 from cloud_billing.common.async_utils import async_call
+from cloud_billing.common.credentials import AWSCredentials
 from cloud_billing.common.models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
 from cloud_billing.common.utils import to_iso_timestamp
 from cloud_billing.common.retry import (
@@ -81,16 +82,29 @@ def _is_retryable(error: BaseException) -> bool:
 class AWSCloudClient:
     def __init__(
         self,
-        access_key_id: str,
-        secret_access_key: str,
+        access_key_id: Optional[str] = None,
+        secret_access_key: Optional[str] = None,
         region_name: str = "us-east-1",
         connect_timeout: Optional[float] = None,
         read_timeout: Optional[float] = None,
         max_retries: int = DEFAULT_MAX_RETRIES,
         retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+        *,
+        credentials: Optional[AWSCredentials] = None,
     ) -> None:
-        self.access_key_id = access_key_id
-        self.secret_access_key = secret_access_key
+        """Create an AWS billing client.
+
+        Credentials may be passed positionally (backward compatible) or as a
+        single ``credentials=AWSCredentials(...)`` object; see
+        docs/authentication.md.
+        """
+        if credentials is None:
+            credentials = AWSCredentials(
+                access_key_id=access_key_id, secret_access_key=secret_access_key
+            )
+        self.credentials = credentials
+        self.access_key_id = credentials.access_key_id
+        self.secret_access_key = credentials.secret_access_key
         self.region_name = region_name
         self.max_retries = max_retries
         self.retry_backoff_seconds = retry_backoff_seconds
@@ -109,8 +123,8 @@ class AWSCloudClient:
             config_kwargs["read_timeout"] = read_timeout
 
         self._session = boto3.Session(
-            aws_access_key_id=access_key_id,
-            aws_secret_access_key=secret_access_key,
+            aws_access_key_id=self.access_key_id,
+            aws_secret_access_key=self.secret_access_key,
         )
         boto_config = BotoConfig(retries={"max_attempts": 1}, **config_kwargs)
         self._ce_client = self._session.client(
@@ -141,6 +155,25 @@ class AWSCloudClient:
             "SecretAccessKey": self.secret_access_key,
             "RegionName": self.region_name,
         }
+
+    @classmethod
+    def from_env(
+        cls,
+        region_name: str = "us-east-1",
+        connect_timeout: Optional[float] = None,
+        read_timeout: Optional[float] = None,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
+    ) -> "AWSCloudClient":
+        """Create a client from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY."""
+        return cls(
+            region_name=region_name,
+            connect_timeout=connect_timeout,
+            read_timeout=read_timeout,
+            max_retries=max_retries,
+            retry_backoff_seconds=retry_backoff_seconds,
+            credentials=AWSCredentials.from_env(),
+        )
 
     def _validate_time_period(self, start: str, end: str) -> None:
         pattern = r"^\d{4}-\d{2}-\d{2}$"

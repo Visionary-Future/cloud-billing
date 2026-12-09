@@ -107,33 +107,39 @@ For better security, use environment variables for sensitive information:
 
 ```bash
 # Alibaba Cloud
-export ALIBABA_ACCESS_KEY_ID="your_access_key_id"
-export ALIBABA_ACCESS_KEY_SECRET="your_access_key_secret"
+export ALIBABA_CLOUD_ACCESS_KEY_ID="your_access_key_id"
+export ALIBABA_CLOUD_ACCESS_KEY_SECRET="your_access_key_secret"
 
 # AWS (standard AWS environment variables)
 export AWS_ACCESS_KEY_ID="your_access_key_id"
 export AWS_SECRET_ACCESS_KEY="your_secret_access_key"
-export AWS_DEFAULT_REGION="us-east-1"
 
 # Azure
-export AZURE_SUBSCRIPTION_ID="your_subscription_id"
 export AZURE_TENANT_ID="your_tenant_id"
 export AZURE_CLIENT_ID="your_client_id"
 export AZURE_CLIENT_SECRET="your_client_secret"
 
 # Huawei Cloud
-export HUAWEI_ACCESS_KEY_ID="your_access_key_id"
-export HUAWEI_SECRET_ACCESS_KEY="your_secret_access_key"
+export HUAWEI_ACCESS_KEY="your_access_key"
+export HUAWEI_SECRET_KEY="your_secret_key"
+export HUAWEI_DOMAIN_ID="your_domain_id"
+
+# Tencent Cloud
+export TENCENT_SECRET_ID="your_secret_id"
+export TENCENT_SECRET_KEY="your_secret_key"
 ```
 
-Then initialize clients without explicit credentials:
+Then build clients from the environment:
 
 ```python
 from cloud_billing.alibaba_cloud import AlibabaCloudClient
 
-# Will automatically use environment variables
-client = AlibabaCloudClient()
+client = AlibabaCloudClient.from_env(region_id="cn-hangzhou")
 ```
+
+Every provider client has a `from_env()` classmethod, and credentials can
+also be passed as a single object — the full reference is in
+[Authentication](../authentication.md).
 
 ## Error Handling
 
@@ -148,7 +154,7 @@ from cloud_billing.alibaba_cloud.exceptions import (
 )
 
 try:
-    client = AlibabaCloudClient()
+    client = AlibabaCloudClient(access_key_id="...", access_key_secret="...", region_id="cn-hangzhou")
     billing_data = client.fetch_instance_bill_by_billing_cycle("2024-01")
 except AuthenticationException as e:
     print(f"Authentication failed: {e}")

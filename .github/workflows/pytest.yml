@@ -98,3 +98,13 @@ jobs:
       run: |
         pip install build
         python -m build
+
+  release-consistency:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Check version consistency (pyproject / package / CHANGELOG)
+      run: python scripts/check_release_consistency.py

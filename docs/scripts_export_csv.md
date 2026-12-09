@@ -37,8 +37,8 @@ python scripts/export_billing_to_csv.py \
 
 #### Using environment variables (recommended):
 ```bash
-export ALIBABA_ACCESS_KEY_ID="your_key_id"
-export ALIBABA_ACCESS_KEY_SECRET="your_secret"
+export ALIBABA_CLOUD_ACCESS_KEY_ID="your_key_id"
+export ALIBABA_CLOUD_ACCESS_KEY_SECRET="your_secret"
 
 python scripts/export_billing_to_csv.py \
   --provider alibaba \
@@ -84,8 +84,8 @@ The output file will default to `azure_billing_2025-10.csv` if not specified.
 - `--output`: Output CSV file path (optional, defaults to `{provider}_billing_{month}.csv`)
 
 ### Alibaba Cloud Options
-- `--access-key-id`: Alibaba Cloud Access Key ID (or set `ALIBABA_ACCESS_KEY_ID` env var)
-- `--access-key-secret`: Alibaba Cloud Access Key Secret (or set `ALIBABA_ACCESS_KEY_SECRET` env var)
+- `--access-key-id`: Alibaba Cloud Access Key ID (or set `ALIBABA_CLOUD_ACCESS_KEY_ID` env var)
+- `--access-key-secret`: Alibaba Cloud Access Key Secret (or set `ALIBABA_CLOUD_ACCESS_KEY_SECRET` env var)
 - `--region-id`: Alibaba Cloud region ID (default: cn-hangzhou)
 
 ### Azure Options
