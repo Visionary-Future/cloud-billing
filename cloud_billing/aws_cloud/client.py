@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import boto3
 
-from cloud_billing.common.types import BillingItem
+from cloud_billing.common.models import BillingItem
 
 from .adapter import to_billing_items
 from .types import CostAndUsageResponse, ResultByTime

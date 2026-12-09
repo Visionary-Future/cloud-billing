@@ -14,7 +14,6 @@
 
 """Tests for the AWS adapter to the unified BillingItem model."""
 
-from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -22,7 +21,7 @@ import pytest
 from cloud_billing.aws_cloud.adapter import to_billing_items
 from cloud_billing.aws_cloud.client import AWSCloudClient
 from cloud_billing.aws_cloud.types import ResultByTime
-from cloud_billing.common.types import BillingItem
+from cloud_billing.common.models import BillingItem
 
 
 def _metric(amount: str, unit: str = "USD") -> dict:
@@ -60,25 +59,23 @@ def _parse(results: list) -> list:
 class TestBillingItem:
     def test_required_fields(self):
         item = BillingItem(
-            billing_period="2025-01",
-            product="Amazon EC2",
+            billing_cycle="2025-01",
+            product_name="Amazon EC2",
             amount="10.5",
             currency="USD",
         )
-        assert item.amount == Decimal("10.5")
+        assert item.amount == 10.5
         assert item.instance_id is None
         assert item.tags == {}
 
     def test_amount_coerced_from_number(self):
-        item = BillingItem(
-            billing_period="2025-01", product="", amount=10.5, currency="USD"
-        )
-        assert item.amount == Decimal("10.5")
+        item = BillingItem(billing_cycle="2025-01", amount=10.5, currency="USD")
+        assert item.amount == 10.5
 
     def test_amount_rejects_garbage(self):
         with pytest.raises(Exception):
             BillingItem(
-                billing_period="2025-01", product="", amount="abc", currency="USD"
+                billing_cycle="2025-01", amount="abc", currency="USD"
             )
 
 
@@ -92,12 +89,13 @@ class TestToBillingItems:
         )
         items = to_billing_items(results)
         assert len(items) == 1
-        assert items[0].billing_period == "2025-01"
-        assert items[0].product == ""
-        assert items[0].amount == Decimal("123.45")
+        assert items[0].billing_cycle == "2025-01"
+        assert items[0].billing_date is None
+        assert items[0].product_name is None
+        assert items[0].amount == 123.45
         assert items[0].currency == "USD"
 
-    def test_daily_granularity_keeps_full_date(self):
+    def test_daily_granularity_splits_cycle_and_date(self):
         results = _parse(
             [
                 _result(
@@ -108,9 +106,10 @@ class TestToBillingItems:
             ]
         )
         items = to_billing_items(results, granularity="DAILY")
-        assert items[0].billing_period == "2025-01-15"
+        assert items[0].billing_cycle == "2025-01"
+        assert items[0].billing_date == "2025-01-15"
 
-    def test_service_group_maps_to_product(self):
+    def test_service_group_maps_to_product_code(self):
         results = _parse(
             [
                 _result(
@@ -123,7 +122,7 @@ class TestToBillingItems:
             results, group_by=[{"Type": "DIMENSION", "Key": "SERVICE"}]
         )
         assert len(items) == 1
-        assert items[0].product == "Amazon EC2"
+        assert items[0].product_code == "Amazon EC2"
 
     def test_group_total_not_duplicated(self):
         results = _parse(
@@ -149,7 +148,7 @@ class TestToBillingItems:
             ]
         )
         items = to_billing_items(results)
-        assert [item.product for item in items] == ["", "Amazon S3"]
+        assert [item.product_name for item in items] == [None, "Amazon S3"]
 
     def test_instance_type_maps_to_instance_id(self):
         results = _parse(
@@ -168,6 +167,22 @@ class TestToBillingItems:
         )
         assert items[0].instance_id == "t3.micro"
 
+    def test_tag_keyed_instance_type_stays_a_tag(self):
+        """A TAG group whose key is literally INSTANCE_TYPE must not
+        misroute into instance_id (reviewer-reported edge case)."""
+        results = _parse(
+            [
+                _result(
+                    groups=[_group(["x"], {"UnblendedCost": _metric("2.0")})]
+                )
+            ]
+        )
+        items = to_billing_items(
+            results, group_by=[{"Type": "TAG", "Key": "INSTANCE_TYPE"}]
+        )
+        assert items[0].instance_id is None
+        assert items[0].tags == {"INSTANCE_TYPE": "x"}
+
     def test_tag_group_maps_to_tags(self):
         results = _parse(
             [
@@ -181,7 +196,21 @@ class TestToBillingItems:
         )
         assert items[0].tags == {"CostUnit": "billing-team"}
 
-    def test_multiple_dimensions_fold_into_product(self):
+    def test_tag_without_key_falls_back_to_index(self):
+        """A TAG entry with Key=None must not create a None dict key."""
+        results = _parse(
+            [
+                _result(
+                    groups=[_group(["v"], {"UnblendedCost": _metric("2.0")})]
+                )
+            ]
+        )
+        items = to_billing_items(
+            results, group_by=[{"Type": "TAG", "Key": None}]
+        )
+        assert items[0].tags == {"tag_0": "v"}
+
+    def test_multiple_dimensions_split_product_fields(self):
         results = _parse(
             [
                 _result(
@@ -201,7 +230,8 @@ class TestToBillingItems:
                 {"Type": "DIMENSION", "Key": "REGION"},
             ],
         )
-        assert items[0].product == "Amazon EC2 / us-east-1"
+        assert items[0].product_code == "Amazon EC2"
+        assert items[0].product_name == "us-east-1"
 
     def test_missing_metric_skips_item(self):
         results = _parse(
@@ -238,7 +268,7 @@ class TestToBillingItems:
             ]
         )
         items = to_billing_items(results)
-        assert items[0].product == "Amazon EC2"
+        assert items[0].product_name == "Amazon EC2"
 
 
 # ---------------------------------------------------------------------------
@@ -269,7 +299,7 @@ class TestGetBillingItems:
         )
         assert len(items) == 1
         assert isinstance(items[0], BillingItem)
-        assert items[0].amount == Decimal("10.0")
+        assert items[0].amount == 10.0
 
     def test_passes_metric_group_by_and_filter(self, client):
         client._ce_client.get_cost_and_usage.return_value = self._cost_response([])
@@ -301,7 +331,7 @@ class TestGetBillingItems:
         items = client.get_billing_items(
             {"Start": "2025-01-01", "End": "2025-03-01"}
         )
-        assert [item.billing_period for item in items] == ["2025-01", "2025-02"]
+        assert [item.billing_cycle for item in items] == ["2025-01", "2025-02"]
 
     def test_invalid_time_period_raises(self, client):
         with pytest.raises(ValueError, match="Invalid start date format"):
