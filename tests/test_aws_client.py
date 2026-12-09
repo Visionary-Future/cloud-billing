@@ -66,10 +66,14 @@ class TestInit:
         with patch("boto3.Session") as mock_session:
             mock_session_instance = mock_session.return_value
             AWSCloudClient("AKIATEST", "test-secret", "ap-southeast-1")
-            call_args = mock_session_instance.client.call_args
-            assert call_args.args[0] == "ce"
-            assert call_args.kwargs["region_name"] == "us-east-1"
-            assert "config" in call_args.kwargs
+            ce_calls = [
+                call
+                for call in mock_session_instance.client.call_args_list
+                if call.args and call.args[0] == "ce"
+            ]
+            assert len(ce_calls) == 1
+            assert ce_calls[0].kwargs["region_name"] == "us-east-1"
+            assert "config" in ce_calls[0].kwargs
 
     def test_botocore_retries_disabled(self):
         # botocore's own retries are disabled so the shared retry policy
@@ -82,6 +86,19 @@ class TestInit:
         with patch("boto3.Session"), patch("cloud_billing.aws_cloud.client.BotoConfig") as mock_config:
             AWSCloudClient("AKIATEST", "test-secret", connect_timeout=10, read_timeout=30)
             mock_config.assert_called_once_with(retries={"max_attempts": 1}, connect_timeout=10, read_timeout=30)
+
+    def test_support_clients_use_expected_regions(self):
+        with patch("boto3.Session") as mock_session:
+            mock_session_instance = mock_session.return_value
+            AWSCloudClient("AKIATEST", "test-secret", "ap-southeast-1")
+            regions = {
+                call.args[0]: call.kwargs["region_name"]
+                for call in mock_session_instance.client.call_args_list
+                if call.args
+            }
+            assert regions["budgets"] == "us-east-1"
+            assert regions["cloudwatch"] == "ap-southeast-1"
+            assert regions["resourcegroupstaggingapi"] == "ap-southeast-1"
 
 
 class TestGetCredentials:

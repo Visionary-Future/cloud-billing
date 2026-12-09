@@ -209,3 +209,37 @@ Each `MonthlyBillItem` contains:
 - [API Reference](../api/aws.md) - Auto-generated API documentation
 - [Examples](../examples.md) - More usage examples
 - [Huawei Cloud BSS API Documentation](https://support.huaweicloud.com/intl/en-us/api-oce/mac_00001.html)
+
+## Budget / Usage / Tag 拉取
+
+账单之外，SDK 能拉 CES 资源用量和 TMS 资源标签，归一化到
+`cloud_billing.common.models` 里的 `UsageItem` / `ResourceTagItem`。
+SDK 只负责"拉"，不做任何分析。
+
+```python
+from cloud_billing.huawei_cloud import HuaweiCloudClient
+
+client = HuaweiCloudClient("ak", "sk", domain_id="xxx", region_id="cn-east-3")
+
+# 用量（CES BatchListMetricData，时间参数为 epoch 毫秒）
+usage, error = client.fetch_usage_metrics(
+    namespace="SYS.ECS",
+    metric_name="cpu_util",
+    start_time=1767225600000,
+    end_time=1767229200000,
+    period=60,
+    statistic="average",
+    dimensions={"instance_id": "i-hw-001"},
+)
+
+# 资源标签（TMS ShowResourceTag，按资源逐个拉）
+tags, error = client.fetch_resource_tags(
+    resource_type="ecs",
+    resource_ids=["i-hw-001"],
+    project_id="proj-1",  # region 级资源必填
+)
+```
+
+**预算**：华为云成本中心的预算管理没有公开 OpenAPI（`huaweicloudsdkbss` 无预算
+接口，伙伴 API 仅服务经销商场景），`fetch_budgets()` 会抛 `NotImplementedError`，
+不伪造数据。

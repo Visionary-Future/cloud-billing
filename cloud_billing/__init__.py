@@ -21,7 +21,7 @@ __version__ = "0.4.0"
 
 # Core modules import eagerly (they only need base dependencies).
 from .azure_cloud import AzureCloudClient
-from .common.models import BillingItem
+from .common.models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
 from .common.utils import get_billing_cycle
 
 # Vendor SDK-backed clients load lazily: importing the package must work on a
@@ -61,8 +61,11 @@ __all__ = [
     "AWSCloudClient",
     "AzureCloudClient",
     "BillingItem",
+    "BudgetItem",
     "HuaweiCloudClient",
+    "ResourceTagItem",
     "TencentCloudClient",
+    "UsageItem",
     "__version__",
     "get_billing_cycle",
 ]

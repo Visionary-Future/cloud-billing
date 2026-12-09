@@ -12,13 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Pydantic models for Tencent Cloud Billing API responses."""
+"""Pydantic models for Tencent Cloud Billing/Monitor/Tag API responses."""
 
 from typing import Dict, List, Optional, Union
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from cloud_billing.common.models import BillingItem
+from cloud_billing.common.models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
+from cloud_billing.common.utils import to_iso_timestamp
 
 # Tencent billing modes mapped to the vocabulary used across vendors
 # (e.g. Alibaba reports ``Subscription`` / ``PayAsYouGo``).
@@ -261,3 +262,147 @@ class AccountBalanceItem(BaseModel):
     FrozenAmount: Optional[float] = None
     AvailableAmount: Optional[float] = None
     Currency: Optional[str] = None
+
+
+class BudgetRecord(BaseModel):
+    """One budget record from DescribeBudget (BudgetExtend)."""
+
+    BudgetId: Optional[str] = None
+    BudgetName: Optional[str] = None
+    BudgetQuota: Optional[float] = None
+    CycleType: Optional[str] = None
+    BillType: Optional[str] = None
+    FeeType: Optional[str] = None
+    PeriodBegin: Optional[str] = None
+    PeriodEnd: Optional[str] = None
+    BudgetStatus: Optional[str] = None
+    MoneyStatus: Optional[int] = None
+    RealCost: Optional[float] = None
+    ForecastProgress: Optional[str] = None
+
+    def to_budget_item(self) -> BudgetItem:
+        """Normalize this record to the provider-neutral :class:`BudgetItem`."""
+        return BudgetItem(
+            budget_name=self.BudgetName,
+            budget_type=self.FeeType,
+            cycle_type=self.CycleType,
+            period_begin=self.PeriodBegin,
+            period_end=self.PeriodEnd,
+            budget_limit=self.BudgetQuota,
+            actual_spend=self.RealCost,
+            status=self.BudgetStatus,
+        )
+
+
+class BudgetInfoPage(BaseModel):
+    """Paged budget data returned by DescribeBudget (DataForBudgetInfoPage)."""
+
+    Pages: Optional[int] = None
+    Size: Optional[int] = None
+    Total: Optional[int] = None
+    Current: Optional[int] = None
+    Records: List[BudgetRecord] = Field(default_factory=list)
+
+
+class DescribeBudgetResponse(BaseModel):
+    """Top-level response for DescribeBudget."""
+
+    Data: BudgetInfoPage
+    Message: Optional[str] = None
+    Code: Optional[int] = None
+    RequestId: Optional[str] = None
+
+
+class MonitorDimension(BaseModel):
+    """One dimension of a monitor datapoint (Dimension)."""
+
+    Name: str
+    Value: Optional[str] = None
+
+
+class MonitorDataPoint(BaseModel):
+    """One monitor series from GetMonitorData (DataPoint)."""
+
+    Dimensions: List[MonitorDimension] = Field(default_factory=list)
+    Timestamps: List[int] = Field(default_factory=list)
+    Values: List[float] = Field(default_factory=list)
+
+    def to_usage_items(
+        self,
+        metric_name: str,
+        namespace: Optional[str] = None,
+        region: Optional[str] = None,
+    ) -> List[UsageItem]:
+        """Expand this series into one UsageItem per timestamp.
+
+        GetMonitorData returns raw metric values (no statistic dimension), so
+        ``statistic`` stays ``None`` on the normalized items.
+        """
+        instance_id = None
+        for dim in self.Dimensions:
+            if dim.Name.lower() in ("instanceid", "instance_id", "uninstanceid"):
+                instance_id = dim.Value
+                break
+
+        return [
+            UsageItem(
+                metric_name=metric_name,
+                namespace=namespace,
+                instance_id=instance_id,
+                region=region,
+                timestamp=to_iso_timestamp(timestamp, unit="s"),
+                value=value,
+            )
+            for timestamp, value in zip(self.Timestamps, self.Values)
+        ]
+
+
+class GetMonitorDataResponse(BaseModel):
+    """Top-level response for GetMonitorData."""
+
+    DataPoints: List[MonitorDataPoint] = Field(default_factory=list)
+    Period: Optional[int] = None
+    MetricName: Optional[str] = None
+    StartTime: Optional[str] = None
+    EndTime: Optional[str] = None
+    RequestId: Optional[str] = None
+
+
+class TagResourceRecord(BaseModel):
+    """One resource-tag pair from DescribeResourceTagsByResourceIds (TagResource)."""
+
+    TagKey: Optional[str] = None
+    TagValue: Optional[str] = None
+    ResourceId: Optional[str] = None
+    ServiceType: Optional[str] = None
+    Category: Optional[str] = None
+
+
+class DescribeResourceTagsResponse(BaseModel):
+    """Top-level response for DescribeResourceTagsByResourceIds."""
+
+    TotalCount: Optional[int] = None
+    Offset: Optional[int] = None
+    Limit: Optional[int] = None
+    Tags: List[TagResourceRecord] = Field(default_factory=list)
+    RequestId: Optional[str] = None
+
+    def to_resource_tag_items(self) -> List[ResourceTagItem]:
+        """Group the flat resource-tag pairs into one item per resource."""
+        grouped: Dict[str, Dict[str, str]] = {}
+        service_types: Dict[str, str] = {}
+        for record in self.Tags:
+            if not record.ResourceId:
+                continue
+            grouped.setdefault(record.ResourceId, {})
+            service_types.setdefault(record.ResourceId, record.ServiceType or "")
+            if record.TagKey:
+                grouped[record.ResourceId][record.TagKey] = record.TagValue or ""
+        return [
+            ResourceTagItem(
+                resource_id=resource_id,
+                resource_type=service_types.get(resource_id) or None,
+                tags=tags,
+            )
+            for resource_id, tags in grouped.items()
+        ]

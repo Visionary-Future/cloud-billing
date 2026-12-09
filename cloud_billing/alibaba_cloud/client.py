@@ -32,7 +32,8 @@ from aliyunsdkcore.client import (  # type: ignore[import-untyped]
 from pydantic import ValidationError
 
 from cloud_billing.common.async_utils import async_call
-from cloud_billing.common.models import BillingItem
+from cloud_billing.common.models import BillingItem, BudgetItem, ResourceTagItem, UsageItem
+from cloud_billing.common.utils import to_iso_timestamp
 from cloud_billing.common.retry import (
     DEFAULT_BACKOFF_SECONDS,
     DEFAULT_MAX_RETRIES,
@@ -46,6 +47,8 @@ from .exceptions import APIError, InvalidResponseError
 from .types import (
     AmortizedItem,
     AmortizedResponse,
+    CostBudgetsSummaryResponse,
+    ListTagResourcesResponse,
     QueryInstanceBillItem,
     QueryInstanceBillResponse,
 )
@@ -311,6 +314,213 @@ class AlibabaCloudClient:
             return AmortizedResponse.model_validate(response)
         except ValidationError as e:
             raise InvalidResponseError(message=f"Invalid reponse data format: {str(e)}", response_data=response)
+
+
+    # ------------------------------------------------------------------
+    # DescribeCostBudgetsSummary — cost center budgets
+    # ------------------------------------------------------------------
+
+    def fetch_budgets(
+        self,
+        budget_name: Optional[str] = None,
+        budget_type: Optional[str] = None,
+        budget_status: Optional[str] = None,
+        max_results: int = 10,
+    ) -> List[BudgetItem]:
+        """Fetch cost center budgets normalized to the provider-neutral BudgetItem.
+
+        Pulls the ``DescribeCostBudgetsSummary`` API with automatic
+        pagination. Only pulls — comparing actual spend against the budget
+        limit is the caller's business.
+
+        Args:
+            budget_name: Optional budget name filter (fuzzy match).
+            budget_type: Optional budget type filter, e.g. ``cost``.
+            budget_status: Optional status filter, e.g. ``overdue``.
+            max_results: Page size (max 10 per Alibaba Cloud API).
+
+        Returns:
+            List of normalized BudgetItem objects.
+        """
+        result: List[BudgetItem] = []
+        next_token: Optional[str] = None
+
+        while True:
+            request = CommonRequest()
+            request.set_accept_format("json")
+            request.set_domain("business.aliyuncs.com")
+            request.set_method("POST")
+            request.set_protocol_type("https")
+            request.set_version("2017-12-14")
+            request.set_action_name("DescribeCostBudgetsSummary")
+
+            request.add_query_param("MaxResults", str(max_results))
+            if budget_name:
+                request.add_query_param("BudgetName", budget_name)
+            if budget_type:
+                request.add_query_param("BudgetType", budget_type)
+            if budget_status:
+                request.add_query_param("BudgetStatus", budget_status)
+            if next_token:
+                request.add_query_param("NextToken", next_token)
+
+            response = self.make_request(request)
+            parsed = CostBudgetsSummaryResponse.model_validate(response)
+
+            result.extend(item.to_budget_item() for item in parsed.Data.Items)
+
+            if not self._has_more_data(parsed.Data.NextToken):
+                break
+            next_token = parsed.Data.NextToken
+
+        return result
+
+    # ------------------------------------------------------------------
+    # CMS DescribeMetricList — resource usage metrics
+    # ------------------------------------------------------------------
+
+    def fetch_usage_metrics(
+        self,
+        namespace: str,
+        metric_name: str,
+        start_time: int,
+        end_time: int,
+        period: int = 60,
+        dimensions: Optional[Dict[str, str]] = None,
+        statistic: str = "Average",
+        max_results_per_page: int = 1000,
+    ) -> List[UsageItem]:
+        """Fetch usage metric datapoints normalized to the provider-neutral UsageItem.
+
+        Pulls CloudMonitor's ``DescribeMetricList`` (e.g. namespace
+        ``acs_ecs_dashboard``, metric ``CPUUtilization``) with automatic
+        pagination. Only pulls raw metric data — no analysis.
+
+        Args:
+            namespace: CloudMonitor namespace, e.g. ``acs_ecs_dashboard``.
+            metric_name: Metric name, e.g. ``CPUUtilization``.
+            start_time: Start of the query window as epoch milliseconds.
+            end_time: End of the query window as epoch milliseconds.
+            period: Datapoint period in seconds.
+            dimensions: Optional dimension key-value pairs, e.g.
+                ``{"instanceId": "i-bp1..."}``.
+            statistic: Which statistic to read per datapoint, e.g.
+                ``Average`` or ``Maximum``.
+            max_results_per_page: Records per page (max 1000).
+
+        Returns:
+            List of normalized UsageItem objects, one per datapoint.
+        """
+        result: List[UsageItem] = []
+        next_token: Optional[str] = None
+
+        while True:
+            request = CommonRequest()
+            request.set_accept_format("json")
+            request.set_domain(f"metrics.{self.region_id}.aliyuncs.com")
+            request.set_method("POST")
+            request.set_protocol_type("https")
+            request.set_version("2019-01-01")
+            request.set_action_name("DescribeMetricList")
+
+            request.add_query_param("Namespace", namespace)
+            request.add_query_param("MetricName", metric_name)
+            request.add_query_param("StartTime", str(start_time))
+            request.add_query_param("EndTime", str(end_time))
+            request.add_query_param("Period", str(period))
+            request.add_query_param("Length", str(max_results_per_page))
+            if dimensions:
+                request.add_query_param("Dimensions", json.dumps(dimensions))
+            if next_token:
+                request.add_query_param("NextToken", next_token)
+
+            response = self.make_request(request)
+            raw_datapoints = response.get("Datapoints") or "[]"
+            datapoints = (
+                json.loads(raw_datapoints) if isinstance(raw_datapoints, str) else raw_datapoints
+            )
+            for datapoint in datapoints:
+                result.append(
+                    UsageItem(
+                        metric_name=metric_name,
+                        namespace=namespace,
+                        instance_id=datapoint.get("instanceId"),
+                        region=self.region_id,
+                        timestamp=to_iso_timestamp(datapoint.get("timestamp")),
+                        value=datapoint.get(statistic),
+                        statistic=statistic,
+                    )
+                )
+
+            if not self._has_more_data(response.get("NextToken")):
+                break
+            next_token = response["NextToken"]
+
+        return result
+
+    # ------------------------------------------------------------------
+    # TAG ListTagResources — resource tags
+    # ------------------------------------------------------------------
+
+    def fetch_resource_tags(
+        self,
+        resource_arns: Sequence[str],
+        category: Optional[str] = None,
+        page_size: int = 1000,
+    ) -> List[ResourceTagItem]:
+        """Fetch tags of the given resources normalized to ResourceTagItem.
+
+        Pulls the TAG service ``ListTagResources`` API with automatic
+        pagination. Tags are raw provider labels — no attribution logic.
+
+        Args:
+            resource_arns: Resource ARNs, e.g.
+                ``arn:acs:ecs:cn-hangzhou:123456:instance/i-bp1...``.
+            category: Optional tag category filter: ``Custom`` / ``System``.
+            page_size: Page size (max 1000).
+
+        Returns:
+            List of normalized ResourceTagItem objects, one per resource.
+        """
+        if not resource_arns:
+            raise ValueError("resource_arns must not be empty")
+
+        result: List[ResourceTagItem] = []
+        next_token: Optional[str] = None
+
+        while True:
+            request = CommonRequest()
+            request.set_accept_format("json")
+            request.set_domain("tag.aliyuncs.com")
+            request.set_method("POST")
+            request.set_protocol_type("https")
+            request.set_version("2018-08-28")
+            request.set_action_name("ListTagResources")
+
+            request.add_query_param("RegionId", self.region_id)
+            request.add_query_param("PageSize", str(page_size))
+            for index, arn in enumerate(resource_arns, start=1):
+                request.add_query_param(f"ResourceARN.{index}", arn)
+            if category:
+                request.add_query_param("Category", category)
+            if next_token:
+                request.add_query_param("NextToken", next_token)
+
+            response = self.make_request(request)
+            parsed = ListTagResourcesResponse.model_validate(response)
+
+            result.extend(entry.to_resource_tag_item() for entry in parsed.TagResources)
+
+            if not self._has_more_data(parsed.NextToken):
+                break
+            next_token = parsed.NextToken
+
+        return result
+
+    # Async API: each twin runs its sync method in a worker thread.
+    fetch_budgets_async = async_call(fetch_budgets)
+    fetch_usage_metrics_async = async_call(fetch_usage_metrics)
+    fetch_resource_tags_async = async_call(fetch_resource_tags)
 
     # Async API: each twin runs its sync method in a worker thread.
     fetch_instance_bill_by_billing_cycle_async = async_call(fetch_instance_bill_by_billing_cycle)
