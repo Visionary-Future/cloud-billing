@@ -628,6 +628,7 @@ class TestQueryInstanceBillItemToBillingItem:
         assert billing.tags == {"Environment": "PROD", "Role": "App"}
         assert billing.region == "cn-hangzhou"
         assert billing.usage == "24"
+        assert billing.usage_unit == "h"
         assert billing.subscription_type == "PayAsYouGo"
         assert billing.account_id == "123456"
         assert billing.account_name == "test-account"
@@ -642,10 +643,13 @@ class TestQueryInstanceBillItemToBillingItem:
         assert any("malformed tag" in r.message for r in caplog.records)
 
     def test_empty_strings_normalized_to_none(self):
-        item = self._item(Currency="", Usage="", Region="", SubscriptionType="", BillAccountName="")
+        item = self._item(
+            Currency="", Usage="", UsageUnit="", Region="", SubscriptionType="", BillAccountName=""
+        )
         billing = item.to_billing_item("2025-12")
         assert billing.currency is None
-        assert billing.usage == ""
+        assert billing.usage is None
+        assert billing.usage_unit is None
         assert billing.region is None
         assert billing.subscription_type is None
         assert billing.account_name is None
@@ -670,6 +674,7 @@ class TestAmortizedItemToBillingItem:
         assert billing.tags == {"Environment": "PROD"}
         assert billing.region == "cn-hangzhou"
         assert billing.usage is None
+        assert billing.usage_unit is None
         assert billing.subscription_type == "PayAsYouGo"
         assert billing.account_id == "123456"
         assert billing.account_name == "test-account"

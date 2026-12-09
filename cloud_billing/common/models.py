@@ -59,7 +59,10 @@ class BillingItem(BaseModel):
     """Region where the resource runs."""
 
     usage: Optional[str] = None
-    """Metered usage of the line item, provider-specific unit."""
+    """Metered usage of the line item."""
+
+    usage_unit: Optional[str] = None
+    """Unit of ``usage``, e.g. ``h`` or ``GB``."""
 
     subscription_type: Optional[str] = None
     """Charging mode, e.g. ``Subscription`` / ``PayAsYouGo``."""

@@ -94,7 +94,8 @@ class QueryInstanceBillItem(BaseModel):
             billing_cycle=billing_cycle,
             billing_date=self.BillingDate,
             currency=self.Currency or None,
-            usage=self.Usage,
+            usage=self.Usage or None,
+            usage_unit=self.UsageUnit or None,
         )
 
 
@@ -236,6 +237,7 @@ def _to_billing_item(
     billing_date: Optional[str] = None,
     currency: Optional[str] = None,
     usage: Optional[str] = None,
+    usage_unit: Optional[str] = None,
 ) -> BillingItem:
     """Map fields shared by both Alibaba bill item types onto BillingItem."""
     return BillingItem(
@@ -249,6 +251,7 @@ def _to_billing_item(
         tags=_parse_tags(item.Tag),
         region=item.Region or None,
         usage=usage,
+        usage_unit=usage_unit,
         subscription_type=item.SubscriptionType or None,
         account_id=item.BillAccountID or None,
         account_name=item.BillAccountName or None,

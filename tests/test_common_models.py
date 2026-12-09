@@ -36,6 +36,7 @@ class TestBillingItemConstruction:
         assert item.tags == {}
         assert item.region is None
         assert item.usage is None
+        assert item.usage_unit is None
         assert item.subscription_type is None
         assert item.account_id is None
         assert item.account_name is None
@@ -60,6 +61,7 @@ class TestBillingItemConstruction:
             tags={"Environment": "PROD"},
             region="cn-hangzhou",
             usage="24",
+            usage_unit="h",
             subscription_type="PayAsYouGo",
             account_id="123456",
             account_name="test-account",

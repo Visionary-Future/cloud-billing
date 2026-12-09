@@ -85,9 +85,9 @@ for item in items:
 
 `BillingItem` fields: `billing_cycle`, `billing_date`, `product_name`,
 `product_code`, `instance_id`, `amount`, `currency`, `tags`, `region`,
-`usage`, `subscription_type`, `account_id`, `account_name`. Fields a
-provider does not report stay `None` (default values for `amount` and
-`tags`). The original provider-typed methods
+`usage`, `usage_unit`, `subscription_type`, `account_id`, `account_name`.
+Fields a provider does not report stay `None` (default values for
+`amount` and `tags`). The original provider-typed methods
 (`fetch_instance_bill_by_billing_cycle`,
 `fetch_instance_amortized_cost_by_amortization_period`) keep their exact
 behavior.
