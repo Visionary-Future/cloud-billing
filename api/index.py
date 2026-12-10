@@ -49,12 +49,8 @@ from api.models import (
     TencentProductSummaryRequest,
     TencentResourceSummaryRequest,
 )
-from cloud_billing.alibaba_cloud.client import AlibabaCloudClient
-from cloud_billing.aws_cloud.client import AWSCloudClient
 from cloud_billing.azure_cloud.client import AzureCloudClient
-from cloud_billing.huawei_cloud.client import HuaweiCloudClient
 from cloud_billing.kubecost.client import KubecostClient
-from cloud_billing.tencent_cloud.client import TencentCloudClient
 
 logger = logging.getLogger(__name__)
 
@@ -77,9 +73,7 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 
 
-def _csv_response(
-    items: list, filename: str, fieldnames: list[str] | None = None
-) -> StreamingResponse:
+def _csv_response(items: list, filename: str, fieldnames: list[str] | None = None) -> StreamingResponse:
     """Stream items as a CSV file download.
 
     Items can be Pydantic model instances (auto-detect fieldnames) or plain dicts
@@ -150,6 +144,8 @@ def alibaba_billing(req: AlibabaFetchRequest):
     All pages are fetched automatically. Returns a list of bill items as JSON.
     Credentials are used only within this request and are never stored.
     """
+    from cloud_billing import AlibabaCloudClient
+
     client = AlibabaCloudClient(
         access_key_id=req.access_key_id,
         access_key_secret=req.access_key_secret,
@@ -172,6 +168,8 @@ def alibaba_billing_csv(req: AlibabaFetchRequest):
     """
     Fetch Alibaba Cloud instance-level bill and stream back as a CSV file download.
     """
+    from cloud_billing import AlibabaCloudClient
+
     client = AlibabaCloudClient(
         access_key_id=req.access_key_id,
         access_key_secret=req.access_key_secret,
@@ -195,6 +193,8 @@ def alibaba_amortized(req: AlibabaAmortizedRequest):
     """
     Fetch Alibaba Cloud amortized cost by amortization period.
     """
+    from cloud_billing import AlibabaCloudClient
+
     client = AlibabaCloudClient(
         access_key_id=req.access_key_id,
         access_key_secret=req.access_key_secret,
@@ -292,6 +292,8 @@ def aws_cost_and_usage(req: AWSCostRequest):
     Fetch AWS cost and usage data from Cost Explorer.
     Supports grouping by dimension (SERVICE, REGION) or by tag.
     """
+    from cloud_billing import AWSCloudClient
+
     client = AWSCloudClient(
         access_key_id=req.access_key_id,
         secret_access_key=req.secret_access_key,
@@ -327,6 +329,8 @@ def aws_cost_and_usage(req: AWSCostRequest):
 @app.post("/api/aws/cost-and-usage/csv", tags=["aws"], summary="Download AWS cost data as CSV")
 def aws_cost_and_usage_csv(req: AWSCostRequest):
     """Fetch AWS cost and usage data and stream back as CSV."""
+    from cloud_billing import AWSCloudClient
+
     client = AWSCloudClient(
         access_key_id=req.access_key_id,
         secret_access_key=req.secret_access_key,
@@ -373,6 +377,8 @@ def aws_cost_and_usage_csv(req: AWSCostRequest):
 @app.post("/api/huawei/monthly-bill", tags=["huawei"], summary="Fetch Huawei monthly bill summary")
 def huawei_monthly_bill(req: HuaweiMonthlyBillRequest):
     """Fetch Huawei Cloud monthly bill summary for the given billing cycle."""
+    from cloud_billing import HuaweiCloudClient
+
     client = HuaweiCloudClient(
         access_key=req.access_key,
         secret_key=req.secret_key,
@@ -394,6 +400,8 @@ def huawei_monthly_bill(req: HuaweiMonthlyBillRequest):
 @app.post("/api/huawei/monthly-bill/csv", tags=["huawei"], summary="Download Huawei monthly bill as CSV")
 def huawei_monthly_bill_csv(req: HuaweiMonthlyBillRequest):
     """Fetch Huawei Cloud monthly bill summary and stream back as CSV."""
+    from cloud_billing import HuaweiCloudClient
+
     client = HuaweiCloudClient(
         access_key=req.access_key,
         secret_key=req.secret_key,
@@ -457,7 +465,11 @@ def kubecost_test_connection(req: KubecostTestConnectionRequest):
         return {"base_url": req.base_url, "connected": True}
 
     logger.warning("Kubecost connection test failed: %s", error)
-    return {"base_url": req.base_url, "connected": False, "error": "Connection test failed — check server logs for details."}
+    return {
+        "base_url": req.base_url,
+        "connected": False,
+        "error": "Connection test failed — check server logs for details.",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -468,6 +480,8 @@ def kubecost_test_connection(req: KubecostTestConnectionRequest):
 @app.post("/api/tencent/bill-detail", tags=["tencent"], summary="Fetch Tencent bill detail")
 def tencent_bill_detail(req: TencentBillDetailRequest):
     """Fetch Tencent Cloud instance-level bill detail for the given month."""
+    from cloud_billing import TencentCloudClient
+
     client = TencentCloudClient(
         secret_id=req.secret_id,
         secret_key=req.secret_key,
@@ -490,6 +504,8 @@ def tencent_bill_detail(req: TencentBillDetailRequest):
 @app.post("/api/tencent/bill-detail/csv", tags=["tencent"], summary="Download Tencent bill detail as CSV")
 def tencent_bill_detail_csv(req: TencentBillDetailRequest):
     """Fetch Tencent Cloud bill detail and stream back as CSV."""
+    from cloud_billing import TencentCloudClient
+
     client = TencentCloudClient(
         secret_id=req.secret_id,
         secret_key=req.secret_key,
@@ -513,6 +529,8 @@ def tencent_bill_detail_csv(req: TencentBillDetailRequest):
 @app.post("/api/tencent/resource-summary", tags=["tencent"], summary="Fetch Tencent resource cost summary")
 def tencent_resource_summary(req: TencentResourceSummaryRequest):
     """Fetch Tencent Cloud resource-level cost summary for the given month."""
+    from cloud_billing import TencentCloudClient
+
     client = TencentCloudClient(
         secret_id=req.secret_id,
         secret_key=req.secret_key,
@@ -530,6 +548,8 @@ def tencent_resource_summary(req: TencentResourceSummaryRequest):
 @app.post("/api/tencent/product-summary", tags=["tencent"], summary="Fetch Tencent product cost summary")
 def tencent_product_summary(req: TencentProductSummaryRequest):
     """Fetch Tencent Cloud product-level cost summary for the given month."""
+    from cloud_billing import TencentCloudClient
+
     client = TencentCloudClient(
         secret_id=req.secret_id,
         secret_key=req.secret_key,
@@ -547,6 +567,8 @@ def tencent_product_summary(req: TencentProductSummaryRequest):
 @app.post("/api/tencent/account-balance", tags=["tencent"], summary="Fetch Tencent account balance")
 def tencent_account_balance(req: TencentCredentials):
     """Fetch Tencent Cloud account balance."""
+    from cloud_billing import TencentCloudClient
+
     client = TencentCloudClient(
         secret_id=req.secret_id,
         secret_key=req.secret_key,

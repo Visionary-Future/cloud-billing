@@ -1,6 +1,6 @@
 {
     "$schema": "https://openapi.vercel.sh/vercel.json",
-    "installCommand": "uv pip install -e '.[saas]'",
+    "installCommand": "uv pip install -e '.[saas,alibaba,aws,huawei]' 'tencentcloud-sdk-python-common>=3.0.0,<4.0.0' 'tencentcloud-sdk-python-billing>=3.0.0,<4.0.0' 'tencentcloud-sdk-python-monitor>=3.0.0,<4.0.0' 'tencentcloud-sdk-python-tag>=3.0.0,<4.0.0'",
     "rewrites": [
         {
             "source": "/api/(.*)",

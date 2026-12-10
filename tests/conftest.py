@@ -13,6 +13,7 @@
 # limitations under the License.
 
 """Pytest configuration – provide mock stubs for cloud SDKs not installed locally."""
+
 import sys
 import types
 from unittest.mock import MagicMock
@@ -145,6 +146,8 @@ def _setup_cloud_sdk_mocks() -> None:
             return self
 
     sys.modules["huaweicloudsdkcore.auth.credentials"].BasicCredentials = _StubBasicCredentials
+    # BSS and TMS are global services; the real SDK only accepts GlobalCredentials there.
+    sys.modules["huaweicloudsdkcore.auth.credentials"].GlobalCredentials = _StubBasicCredentials
 
     class _StubServiceResponseException(Exception):
         def __init__(self, status_code: int = 0, error_code: str = "", error_msg: str = "", request_id: str = None):

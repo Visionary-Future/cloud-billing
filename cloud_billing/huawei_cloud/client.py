@@ -28,10 +28,12 @@ from huaweicloudsdkces.v1 import (
     MetricsDimension,
 )
 from huaweicloudsdktms.v1 import ShowResourceTagRequest, TmsClient
-from huaweicloudsdkcore.auth.credentials import BasicCredentials
-from huaweicloudsdkcore.exceptions import (  # type: ignore[import-untyped]
-    ServiceResponseException,
-)
+from huaweicloudsdkcore.auth.credentials import BasicCredentials, GlobalCredentials
+
+try:  # huaweicloudsdkcore < 3.1.2xx re-exports exceptions from the package root
+    from huaweicloudsdkcore.exceptions import ServiceResponseException  # type: ignore[import-untyped]
+except ImportError:  # newer versions moved them into a submodule with an empty __init__
+    from huaweicloudsdkcore.exceptions.exceptions import ServiceResponseException  # type: ignore[import-untyped]
 from huaweicloudsdkcore.http.http_config import HttpConfig
 
 from cloud_billing.common.async_utils import async_call
@@ -88,9 +90,7 @@ class HuaweiCloudClient:
         docs/authentication.md.
         """
         if credentials is None:
-            credentials = HuaweiCredentials(
-                access_key=access_key, secret_key=secret_key, domain_id=domain_id
-            )
+            credentials = HuaweiCredentials(access_key=access_key, secret_key=secret_key, domain_id=domain_id)
         self.credentials = credentials
         self.access_key = credentials.access_key
         self.secret_key = credentials.secret_key
@@ -106,28 +106,26 @@ class HuaweiCloudClient:
             retryable_http_statuses=DEFAULT_RETRYABLE_HTTP_STATUSES,
         )
 
-        sdk_credentials = BasicCredentials(
-            self.access_key, self.secret_key, self.domain_id
-        )
         config = HttpConfig.get_default_config()
         config.ignore_ssl_verification = False
         config.timeout = timeout
 
+        # BSS and TMS are global (domain-level) services: their SDK clients
+        # only accept GlobalCredentials. CES is project-level and keeps using
+        # BasicCredentials.
         self._bss_client = (
             BssClient.new_builder()
             .with_http_config(config)
-            .with_credentials(sdk_credentials)
+            .with_credentials(GlobalCredentials(self.access_key, self.secret_key, self.domain_id))
             .with_endpoint("https://bss.myhuaweicloud.com")
             .build()
         )
 
         # CES is a project-level service; pass the project id when known so
         # the SDK can scope the metric-data endpoint correctly.
-        ces_credentials = sdk_credentials
+        ces_credentials = BasicCredentials(self.access_key, self.secret_key, self.domain_id)
         if project_id:
-            ces_credentials = BasicCredentials(
-                self.access_key, self.secret_key, self.domain_id
-            ).with_project_id(project_id)
+            ces_credentials = ces_credentials.with_project_id(project_id)
         self._ces_client = (
             CesClient.new_builder()
             .with_http_config(config)
@@ -139,7 +137,7 @@ class HuaweiCloudClient:
         self._tms_client = (
             TmsClient.new_builder()
             .with_http_config(config)
-            .with_credentials(credentials)
+            .with_credentials(GlobalCredentials(self.access_key, self.secret_key, self.domain_id))
             .with_endpoint("https://tms.myhuaweicloud.com")
             .build()
         )
@@ -286,7 +284,6 @@ class HuaweiCloudClient:
             "currency": data.get("currency", "CNY"),
         }
 
-
     def fetch_budgets(self) -> List[BudgetItem]:
         """Huawei Cloud budget pull is not available.
 
@@ -301,8 +298,7 @@ class HuaweiCloudClient:
             NotImplementedError: Always, until Huawei Cloud opens a budget API.
         """
         raise NotImplementedError(
-            "Huawei Cloud exposes no public budget query OpenAPI; "
-            "cost center budgets are console-only."
+            "Huawei Cloud exposes no public budget query OpenAPI; " "cost center budgets are console-only."
         )
 
     def fetch_usage_metrics(
@@ -342,8 +338,7 @@ class HuaweiCloudClient:
                         namespace=namespace,
                         metric_name=metric_name,
                         dimensions=[
-                            MetricsDimension(name=key, value=value)
-                            for key, value in (dimensions or {}).items()
+                            MetricsDimension(name=key, value=value) for key, value in (dimensions or {}).items()
                         ],
                     )
                 ],
