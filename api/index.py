@@ -32,6 +32,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.routing import Match, Route
 
 from api.models import (
     AlibabaAmortizedRequest,
@@ -53,6 +54,39 @@ from cloud_billing.azure_cloud.client import AzureCloudClient
 from cloud_billing.kubecost.client import KubecostClient
 
 logger = logging.getLogger(__name__)
+
+
+class ApiPrefixNormalizer:
+    """Restore the /api prefix that Vercel strips from request paths.
+
+    Vercel mounts ``api/index.py`` at ``/api`` and passes requests to
+    ``/api/*`` with the prefix removed (``/api/health`` arrives as
+    ``/health``). Locally, uvicorn serves the full path unchanged.
+
+    Only rewrite when the raw path matches no route but the ``/api``-prefixed
+    one does, so FastAPI's own paths (``/``, ``/docs``, ``/openapi.json``)
+    and local requests are never touched.
+    """
+
+    def __init__(self, app, routes: list[Route] | None = None) -> None:
+        self._app = app
+        # add_middleware wraps in reverse order, so self._app is the already
+        # wrapped stack — take the route table explicitly instead.
+        self._routes = routes or [r for r in app.routes if isinstance(r, Route)]
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        if not self._matches(scope):
+            prefixed = dict(scope, path=f"/api{scope['path']}")
+            if self._matches(prefixed):
+                scope = prefixed
+        await self._app(scope, receive, send)
+
+    def _matches(self, scope) -> bool:
+        return any(route.matches(scope)[0] == Match.FULL for route in self._routes)
+
 
 app = FastAPI(
     title="Cloud Billing API",
@@ -591,3 +625,6 @@ def tencent_account_balance(req: TencentCredentials):
 _PUBLIC_DIR = Path(__file__).parent / "templates"
 if _PUBLIC_DIR.is_dir():
     app.mount("/", StaticFiles(directory=_PUBLIC_DIR, html=True), name="static")
+
+# Registered last so all routes (including the static mount) exist already.
+app.add_middleware(ApiPrefixNormalizer, routes=[r for r in app.routes if isinstance(r, Route)])
