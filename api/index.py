@@ -114,7 +114,7 @@ def _csv_response(items: list, filename: str, fieldnames: list[str] | None = Non
     (fieldnames must be provided).
     """
     if not items:
-        raise HTTPException(status_code=404, detail="No billing data found.")
+        raise HTTPException(status_code=404, detail="没有找到账单数据")
     output = io.StringIO()
     if fieldnames is None:
         fieldnames = list(items[0].model_fields.keys())
@@ -142,7 +142,7 @@ def _log_and_raise(status_code: int, provider: str, error: str | None, exc: Exce
     """
     ref = uuid4().hex[:8]
     logger.error("[%s] %s error: %s", ref, provider, error or str(exc), exc_info=bool(exc))
-    detail = f"{provider} API error — reference: {ref}"
+    detail = f"{provider} API 出错（参考编号：{ref}）"
     return HTTPException(status_code=status_code, detail=detail)
 
 
@@ -303,14 +303,14 @@ def azure_billing_poll(req: AzurePollRequest):
     status, csv_url, err = client.check_ri_report_once(location_url=req.location_url, token=token)
 
     if status == "error":
-        raise HTTPException(status_code=502, detail=err or "Unknown Azure polling error")
+        raise HTTPException(status_code=502, detail=err or "未知 Azure 轮询错误")
 
     if status == "pending":
         return AzurePollResponse(status="pending", message="Report is still being generated, please retry.")
 
     # status == "completed"
     if not csv_url:
-        raise HTTPException(status_code=502, detail="Report completed but no CSV URL returned.")
+        raise HTTPException(status_code=502, detail="报告已完成，但没有返回 CSV 下载地址")
 
     return AzurePollResponse(status="completed", csv_url=csv_url)
 
@@ -502,7 +502,7 @@ def kubecost_test_connection(req: KubecostTestConnectionRequest):
     return {
         "base_url": req.base_url,
         "connected": False,
-        "error": "Connection test failed — check server logs for details.",
+        "error": "无法连接到 Kubecost 服务，请检查地址是否正确",
     }
 
 

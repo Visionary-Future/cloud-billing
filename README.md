@@ -1,26 +1,30 @@
 # Cloud Billing
 
-![Python Version](https://img.shields.io/badge/python-3.10%20|%203.11%20|%203.12-blue)
+![PyPI](https://img.shields.io/pypi/v/cloud-billing)
+![Python Versions](https://img.shields.io/pypi/pyversions/cloud-billing)
 ![Tests](https://github.com/Visionary-Future/cloud-billing/actions/workflows/pytest.yml/badge.svg)
+![License](https://img.shields.io/github/license/Visionary-Future/cloud-billing)
 
-A comprehensive Python package for fetching billing information from Alibaba Cloud, AWS, Azure, and Huawei Cloud. Version 1.0: public API frozen under semver, unified credential handling.
+Python SDK and a stateless web app for pulling billing data from Alibaba Cloud, AWS, Azure, Huawei Cloud, Tencent Cloud, and Kubecost. Version 1.0: public API frozen under semver, one credential model per provider.
+
+[简体中文](README.zh.md)
 
 ## Supported Cloud Providers
 
-- **Alibaba Cloud** - Complete billing data retrieval with Kubernetes billing support
-- **AWS** - Cost and usage data from AWS Cost Explorer
-- **Azure** - Billing information from Azure Cost Management
-- **Huawei Cloud** - Monthly bill summary from Huawei BSS API
-- **Tencent Cloud** - Billing detail and resource summaries
+- **Alibaba Cloud** — instance bills and amortized cost
+- **AWS** — cost and usage from AWS Cost Explorer, daily or monthly granularity
+- **Azure** — Cost Management reports (generate, then poll, with CSV export)
+- **Huawei Cloud** — monthly bill summary from the BSS API
+- **Tencent Cloud** — bill details, resource and product summaries, account balance
+- **Kubecost** — allocation data and connection testing
 
-## Key Features
+## Repo Layout
 
-- 🌐 **Multi-cloud support** - Unified interface for multiple cloud providers
-- 📊 **Comprehensive billing data** - Detailed cost and usage information
-- 🔧 **Easy integration** - Simple Python API for all cloud providers
-- 🔐 **Unified credentials** - One credential model per provider, loadable from environment variables
-- 📝 **Type safety** - Full type hints with Pydantic models
-- 🧪 **Well tested** - Comprehensive test suite
+- `cloud_billing/` — the Python package. One client per provider, Pydantic models for bill items, and `ProviderCredentials.from_env()` to load credentials from environment variables.
+- `api/` — FastAPI app serving the web UI and the `/api/*` endpoints, with CSV export. Stateless: credentials are sent in each request body and never stored server-side; the UI keeps them in browser localStorage.
+- `tests/` — pytest suite covering clients, credential handling, and the API entry point.
+
+Provider SDKs are optional extras, so you only install what you use. Azure and Kubecost talk REST APIs and need no extra SDK.
 
 ## Quick Start
 
@@ -33,7 +37,7 @@ pip install "cloud-billing[huawei]"     # Huawei Cloud
 pip install "cloud-billing[tencent]"    # Tencent Cloud
 ```
 
-Install only the core SDK (no cloud vendor dependencies):
+Install only the core package (no cloud vendor dependencies):
 
 ```bash
 pip install cloud-billing
@@ -72,7 +76,7 @@ cost_data = client.get_cost_and_usage(
 )
 ```
 
-Get monthly bill from Huawei Cloud:
+Get the monthly bill from Huawei Cloud:
 
 ```python
 from cloud_billing.huawei_cloud import HuaweiCloudClient
@@ -86,6 +90,19 @@ client = HuaweiCloudClient(
 bill_items, error = client.query_monthly_bill_summary(bill_cycle="2024-01")
 ```
 
+## Web App
+
+The web app runs from a checkout; it is not part of the PyPI package:
+
+```bash
+git clone https://github.com/Visionary-Future/cloud-billing.git
+cd cloud-billing
+pip install -e ".[saas,alibaba]"   # add the extras you need
+uvicorn api.index:app --port 8000
+```
+
+Then open http://localhost:8000.
+
 ## License
 
-This project is licensed under the Apache License 2.0 - see the [LICENSE](https://github.com/visionary-future/cloud-billing/blob/main/LICENSE) file for details.
+This project is licensed under the Apache License 2.0 - see the [LICENSE](https://github.com/Visionary-Future/cloud-billing/blob/main/LICENSE) file for details.

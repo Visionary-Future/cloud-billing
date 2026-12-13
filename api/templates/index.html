@@ -6,6 +6,12 @@
   <title>Cloud Billing</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+        "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC",
+        "Microsoft YaHei", sans-serif;
+    }
+    table { font-variant-numeric: tabular-nums; }
     .tab-active { @apply border-b-2 border-blue-500 text-blue-600 font-semibold; }
     .tab-inactive { @apply text-gray-500 hover:text-gray-700; }
     #table-container { max-height: 500px; overflow-y: auto; }
@@ -19,8 +25,8 @@
   <header class="bg-white shadow-sm">
     <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
       <div>
-        <h1 class="text-xl font-bold text-gray-900">☁️ Cloud Billing</h1>
-        <p class="text-xs text-gray-400 mt-0.5">多云账单查询工具 · 凭证仅保存在您的浏览器本地，不上传服务器</p>
+        <h1 class="text-xl font-semibold text-gray-900">Cloud Billing</h1>
+        <p class="text-xs text-gray-400 mt-1">多云账单查询工具 · 凭证仅保存在您的浏览器本地，不上传服务器</p>
       </div>
       <a href="/docs" target="_blank" class="text-xs text-blue-500 hover:underline">API 文档</a>
     </div>
@@ -41,44 +47,44 @@
     <!-- ==================== ALIBABA PANEL ==================== -->
     <div id="panel-alibaba">
       <form id="form-alibaba" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
-        <h2 class="font-semibold text-gray-700 text-sm uppercase tracking-wide">阿里云凭证</h2>
+        <h2 class="font-semibold text-gray-700 text-sm">阿里云凭证</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="block text-xs text-gray-500 mb-1">Access Key ID</label>
             <input id="ali-ak-id" type="text" placeholder="LTAI5t..." autocomplete="off"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Access Key Secret</label>
             <input id="ali-ak-secret" type="password" placeholder="••••••••"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Region ID</label>
             <input id="ali-region" type="text" value="cn-hangzhou"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
         </div>
 
         <div class="border-t pt-4">
-          <h2 class="font-semibold text-gray-700 text-sm uppercase tracking-wide mb-3">查询参数</h2>
+          <h2 class="font-semibold text-gray-700 text-sm mb-3">查询参数</h2>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs text-gray-500 mb-1">账期（YYYY-MM）</label>
               <input id="ali-cycle" type="text" placeholder="2025-12"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
             <div>
               <label class="block text-xs text-gray-500 mb-1">指定日期（可选，YYYY-MM-DD，按天粒度）</label>
               <input id="ali-date" type="text" placeholder="留空则按月"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
           </div>
         </div>
 
         <div class="flex gap-3 pt-2">
           <button type="button" onclick="fetchAlibaba()" id="btn-ali-query"
-            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded-lg flex items-center gap-2 transition">
+            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded flex items-center gap-2 transition">
             <svg id="ali-spinner" class="hidden w-4 h-4 spinner" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
@@ -86,8 +92,8 @@
             查询
           </button>
           <button type="button" onclick="downloadAliCsv()" id="btn-ali-csv"
-            class="hidden border border-green-500 text-green-600 hover:bg-green-50 text-sm font-medium px-5 py-2 rounded-lg transition">
-            ↓ 下载 CSV
+            class="hidden border border-green-500 text-green-600 hover:bg-green-50 text-sm font-medium px-5 py-2 rounded transition">
+            下载 CSV
           </button>
         </div>
       </form>
@@ -109,41 +115,41 @@
     <!-- ==================== AWS PANEL ==================== -->
     <div id="panel-aws" class="hidden">
       <form id="form-aws" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
-        <h2 class="font-semibold text-gray-700 text-sm uppercase tracking-wide">AWS 凭证</h2>
+        <h2 class="font-semibold text-gray-700 text-sm">AWS 凭证</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="block text-xs text-gray-500 mb-1">Access Key ID</label>
             <input id="aws-ak-id" type="text" placeholder="AKIA..." autocomplete="off"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Secret Access Key</label>
             <input id="aws-ak-secret" type="password" placeholder="••••••••"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Region</label>
             <input id="aws-region" type="text" value="us-east-1"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
         </div>
         <div class="border-t pt-4">
-          <h2 class="font-semibold text-gray-700 text-sm uppercase tracking-wide mb-3">查询参数</h2>
+          <h2 class="font-semibold text-gray-700 text-sm mb-3">查询参数</h2>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label class="block text-xs text-gray-500 mb-1">开始日期（YYYY-MM-DD）</label>
               <input id="aws-start" type="text" placeholder="2025-12-01"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
             <div>
               <label class="block text-xs text-gray-500 mb-1">结束日期（YYYY-MM-DD）</label>
               <input id="aws-end" type="text" placeholder="2025-12-31"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
             <div>
               <label class="block text-xs text-gray-500 mb-1">粒度</label>
               <select id="aws-granularity"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
                 <option value="MONTHLY">月</option>
                 <option value="DAILY">日</option>
               </select>
@@ -152,7 +158,7 @@
         </div>
         <div class="flex gap-3 pt-2">
           <button type="button" onclick="fetchAws()" id="btn-aws-query"
-            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded-lg flex items-center gap-2 transition">
+            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded flex items-center gap-2 transition">
             <svg id="aws-spinner" class="hidden w-4 h-4 spinner" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
@@ -160,8 +166,8 @@
             查询
           </button>
           <button type="button" onclick="downloadAwsCsv()" id="btn-aws-csv"
-            class="hidden border border-green-500 text-green-600 hover:bg-green-50 text-sm font-medium px-5 py-2 rounded-lg transition">
-            ↓ 下载 CSV
+            class="hidden border border-green-500 text-green-600 hover:bg-green-50 text-sm font-medium px-5 py-2 rounded transition">
+            下载 CSV
           </button>
         </div>
       </form>
@@ -182,49 +188,49 @@
     <!-- ==================== AZURE PANEL ==================== -->
     <div id="panel-azure" class="hidden">
       <form id="form-azure" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
-        <h2 class="font-semibold text-gray-700 text-sm uppercase tracking-wide">Azure 凭证（中国区）</h2>
+        <h2 class="font-semibold text-gray-700 text-sm">Azure 凭证（中国区）</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="block text-xs text-gray-500 mb-1">Tenant ID</label>
             <input id="az-tenant" type="text" placeholder="xxxxxxxx-xxxx-..."
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Client ID</label>
             <input id="az-client-id" type="text" placeholder="xxxxxxxx-xxxx-..."
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Client Secret</label>
             <input id="az-secret" type="password" placeholder="••••••••"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
         </div>
 
         <div class="border-t pt-4">
-          <h2 class="font-semibold text-gray-700 text-sm uppercase tracking-wide mb-3">查询参数</h2>
+          <h2 class="font-semibold text-gray-700 text-sm mb-3">查询参数</h2>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label class="block text-xs text-gray-500 mb-1">Billing Account ID</label>
               <input id="az-account" type="text" placeholder="xxxxxxxx:xxxxxxxx_xxxx-xx-xx_xxxxxxxx"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
             <div>
               <label class="block text-xs text-gray-500 mb-1">开始日期（YYYY-MM-DD）</label>
               <input id="az-start" type="text" placeholder="2025-12-01"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
             <div>
               <label class="block text-xs text-gray-500 mb-1">结束日期（YYYY-MM-DD）</label>
               <input id="az-end" type="text" placeholder="2025-12-31"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
           </div>
         </div>
 
         <div class="flex gap-3 pt-2">
           <button type="button" onclick="startAzure()" id="btn-az-start"
-            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded-lg flex items-center gap-2 transition">
+            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded flex items-center gap-2 transition">
             <svg id="az-spinner" class="hidden w-4 h-4 spinner" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
@@ -246,10 +252,10 @@
 
       <div id="az-result" class="mt-4 hidden">
         <div class="bg-green-50 border border-green-200 rounded-lg px-4 py-4 flex items-center justify-between">
-          <span class="text-sm text-green-700 font-medium">✅ 报告已就绪，点击右侧按钮下载 CSV 文件</span>
+          <span class="text-sm text-green-700 font-medium">报告已就绪，点击右侧按钮下载 CSV 文件</span>
           <a id="az-csv-link" href="#" target="_blank" download="azure_billing.csv"
-            class="border border-green-500 text-green-600 hover:bg-green-100 text-sm font-medium px-5 py-2 rounded-lg transition">
-            ↓ 下载 CSV
+            class="border border-green-500 text-green-600 hover:bg-green-100 text-sm font-medium px-5 py-2 rounded transition">
+            下载 CSV
           </a>
         </div>
       </div>
@@ -258,27 +264,27 @@
     <!-- ==================== HUAWEI PANEL ==================== -->
     <div id="panel-huawei" class="hidden">
       <form id="form-huawei" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
-        <h2 class="font-semibold text-gray-700 text-sm uppercase tracking-wide">华为云凭证</h2>
+        <h2 class="font-semibold text-gray-700 text-sm">华为云凭证</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs text-gray-500 mb-1">Access Key</label>
             <input id="hw-ak" type="text" placeholder="..." autocomplete="off"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Secret Key</label>
             <input id="hw-sk" type="password" placeholder="••••••••"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Domain ID</label>
             <input id="hw-domain" type="text" placeholder="..."
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Region</label>
             <input id="hw-region" type="text" value="cn-east-3"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
         </div>
         <div class="border-t pt-4">
@@ -286,13 +292,13 @@
             <div>
               <label class="block text-xs text-gray-500 mb-1">账期（YYYY-MM）</label>
               <input id="hw-cycle" type="text" placeholder="2025-12"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
           </div>
         </div>
         <div class="flex gap-3 pt-2">
           <button type="button" onclick="fetchHuawei()" id="btn-hw-query"
-            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded-lg flex items-center gap-2 transition">
+            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded flex items-center gap-2 transition">
             <svg id="hw-spinner" class="hidden w-4 h-4 spinner" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
@@ -300,8 +306,8 @@
             查询
           </button>
           <button type="button" onclick="downloadHwCsv()" id="btn-hw-csv"
-            class="hidden border border-green-500 text-green-600 hover:bg-green-50 text-sm font-medium px-5 py-2 rounded-lg transition">
-            ↓ 下载 CSV
+            class="hidden border border-green-500 text-green-600 hover:bg-green-50 text-sm font-medium px-5 py-2 rounded transition">
+            下载 CSV
           </button>
         </div>
       </form>
@@ -322,22 +328,22 @@
     <!-- ==================== TENCENT PANEL ==================== -->
     <div id="panel-tencent" class="hidden">
       <form id="form-tencent" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
-        <h2 class="font-semibold text-gray-700 text-sm uppercase tracking-wide">腾讯云凭证</h2>
+        <h2 class="font-semibold text-gray-700 text-sm">腾讯云凭证</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="block text-xs text-gray-500 mb-1">Secret ID</label>
             <input id="tx-secret-id" type="text" placeholder="AKID..." autocomplete="off"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Secret Key</label>
             <input id="tx-secret-key" type="password" placeholder="••••••••"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div>
             <label class="block text-xs text-gray-500 mb-1">Region</label>
             <input id="tx-region" type="text" value="ap-guangzhou"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
         </div>
         <div class="border-t pt-4">
@@ -345,12 +351,12 @@
             <div>
               <label class="block text-xs text-gray-500 mb-1">月份（YYYY-MM）</label>
               <input id="tx-month" type="text" placeholder="2025-12"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
             <div>
               <label class="block text-xs text-gray-500 mb-1">付费模式（可选）</label>
               <select id="tx-paymode"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
                 <option value="">全部</option>
                 <option value="postPay">按量计费</option>
                 <option value="prePay">包年包月</option>
@@ -360,7 +366,7 @@
         </div>
         <div class="flex gap-3 pt-2">
           <button type="button" onclick="fetchTencent()" id="btn-tx-query"
-            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded-lg flex items-center gap-2 transition">
+            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded flex items-center gap-2 transition">
             <svg id="tx-spinner" class="hidden w-4 h-4 spinner" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
@@ -368,8 +374,8 @@
             查询
           </button>
           <button type="button" onclick="downloadTxCsv()" id="btn-tx-csv"
-            class="hidden border border-green-500 text-green-600 hover:bg-green-50 text-sm font-medium px-5 py-2 rounded-lg transition">
-            ↓ 下载 CSV
+            class="hidden border border-green-500 text-green-600 hover:bg-green-50 text-sm font-medium px-5 py-2 rounded transition">
+            下载 CSV
           </button>
         </div>
       </form>
@@ -390,16 +396,16 @@
     <!-- ==================== KUBECOST PANEL ==================== -->
     <div id="panel-kubecost" class="hidden">
       <form id="form-kubecost" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
-        <h2 class="font-semibold text-gray-700 text-sm uppercase tracking-wide">Kubecost 连接</h2>
+        <h2 class="font-semibold text-gray-700 text-sm">Kubecost 连接</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs text-gray-500 mb-1">Kubecost 地址</label>
             <input id="kc-url" type="text" placeholder="http://kubecost.example.com:9090"
-              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+              class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
           </div>
           <div class="flex items-end pb-1">
             <button type="button" onclick="testKubecost()" id="btn-kc-test"
-              class="border border-blue-500 text-blue-600 hover:bg-blue-50 text-sm font-medium px-4 py-2 rounded-lg transition w-full">
+              class="border border-blue-500 text-blue-600 hover:bg-blue-50 text-sm font-medium px-4 py-2 rounded transition w-full">
               测试连接
             </button>
           </div>
@@ -409,17 +415,17 @@
             <div>
               <label class="block text-xs text-gray-500 mb-1">开始日期（YYYY-MM-DD）</label>
               <input id="kc-start" type="text" placeholder="2025-12-01"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
             <div>
               <label class="block text-xs text-gray-500 mb-1">结束日期（YYYY-MM-DD）</label>
               <input id="kc-end" type="text" placeholder="2025-12-31"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
             </div>
             <div>
               <label class="block text-xs text-gray-500 mb-1">时间窗口</label>
               <select id="kc-window"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
                 <option value="1d">日</option>
                 <option value="1h">小时</option>
               </select>
@@ -428,7 +434,7 @@
         </div>
         <div class="flex gap-3 pt-2">
           <button type="button" onclick="fetchKubecost()" id="btn-kc-query"
-            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded-lg flex items-center gap-2 transition">
+            class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded flex items-center gap-2 transition">
             <svg id="kc-spinner" class="hidden w-4 h-4 spinner" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
@@ -486,14 +492,25 @@
       document.getElementById(btnId).disabled = loading;
     }
 
+    // Money columns (PretaxAmount, UnBlendedCost, ...) are right-aligned.
+    // Units, names, currencies and codes also contain cost/price/budget
+    // tokens but are labels, so they stay left.
+    function isMoneyColumn(key) {
+      const k = String(key).toLowerCase();
+      if (/currency|rate|code|unit|name/.test(k)) return false;
+      return /amount|cost|price|fee|total|budget/.test(k);
+    }
+
     function renderTable(theadId, tbodyId, rows) {
       if (!rows || rows.length === 0) return;
       const keys = Object.keys(rows[0]);
+      const money = keys.map(isMoneyColumn);
+      const align = i => money[i] ? ' text-right' : '';
       const thead = document.getElementById(theadId);
       const tbody = document.getElementById(tbodyId);
-      thead.innerHTML = '<tr>' + keys.map(k => `<th class="px-3 py-2 whitespace-nowrap">${k}</th>`).join('') + '</tr>';
+      thead.innerHTML = '<tr>' + keys.map((k, i) => `<th class="px-3 py-2 whitespace-nowrap${align(i)}">${k}</th>`).join('') + '</tr>';
       tbody.innerHTML = rows.slice(0, 2000).map(row =>
-        '<tr class="hover:bg-gray-50">' + keys.map(k => `<td class="px-3 py-2 whitespace-nowrap text-gray-700">${row[k] ?? ''}</td>`).join('') + '</tr>'
+        '<tr class="hover:bg-gray-50">' + keys.map((k, i) => `<td class="px-3 py-2 whitespace-nowrap text-gray-700${align(i)}">${row[k] ?? ''}</td>`).join('') + '</tr>'
       ).join('');
     }
 
@@ -660,7 +677,7 @@
 
       setLoading('az-spinner', 'btn-az-start', true);
       document.getElementById('az-result').classList.add('hidden');
-      setAzStatus('正在提交报告生成请求…', true);
+      setAzStatus('正在提交报告生成请求……', true);
 
       try {
         const res = await fetch(`${BASE}/api/azure/billing/start`, {
@@ -672,7 +689,7 @@
         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
 
         azLocationUrl = data.location_url;
-        setAzStatus('报告生成中，Azure 通常需要 1-5 分钟，请稍候…', true);
+        setAzStatus('报告生成中，Azure 通常需要 1-5 分钟，请稍候……', true);
         azPollTimer = setInterval(() => pollAzure(creds), 10000);
       } catch (e) {
         showError('az-status', `提交失败：${e.message}`);
@@ -685,11 +702,11 @@
       azPollCount++;
       if (azPollCount > AZ_MAX_POLLS) {
         clearInterval(azPollTimer);
-        setAzStatus('超过最大等待时间（10 分钟），请重新提交。', false);
+        setAzStatus('超过最大等待时间（10 分钟），请重新提交', false);
         return;
       }
 
-      setAzStatus(`报告生成中，已等待约 ${azPollCount * 10} 秒，请稍候…（每 10 秒检查一次）`, true);
+      setAzStatus(`报告生成中，已等待约 ${azPollCount * 10} 秒，请稍候……（每 10 秒检查一次）`, true);
 
       try {
         const res = await fetch(`${BASE}/api/azure/billing/poll`, {
@@ -707,7 +724,7 @@
 
         if (data.status === 'completed') {
           clearInterval(azPollTimer);
-          setAzStatus(`✅ 报告已就绪，请点击下载按钮获取 CSV 文件。`, false);
+          setAzStatus(`报告已就绪，请点击下载按钮获取 CSV 文件`, false);
           document.getElementById('az-csv-link').href = data.csv_url;
           document.getElementById('az-result').classList.remove('hidden');
         }
@@ -817,7 +834,7 @@
         const data = await safeJson(res);
         if (data.connected) {
           const el = document.getElementById('kc-status');
-          el.innerHTML = '<div class="bg-green-50 border border-green-200 rounded-lg px-4 py-3 text-sm text-green-700">✅ 连接成功</div>';
+          el.innerHTML = '<div class="bg-green-50 border border-green-200 rounded-lg px-4 py-3 text-sm text-green-700">连接成功</div>';
           el.classList.remove('hidden');
         } else {
           showError('kc-status', `连接失败：${data.error || '未知错误'}`);

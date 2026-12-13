@@ -70,3 +70,16 @@ def test_bare_provider_endpoint_rewritten(client):
         },
     )
     assert resp.status_code == 422
+
+
+def test_log_and_raise_detail_is_chinese():
+    """Client-facing error details are Chinese (the UI language)."""
+    exc = api.index._log_and_raise(502, "AWS", "boom")
+    assert "参考编号" in exc.detail
+    assert "AWS" in exc.detail
+
+
+def test_csv_empty_404_detail_is_chinese():
+    with pytest.raises(Exception, match="没有找到账单数据") as excinfo:
+        api.index._csv_response([], "test.csv")
+    assert excinfo.value.status_code == 404
