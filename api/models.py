@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Pydantic request/response models for the Cloud Billing SaaS API."""
+"""Pydantic request/response models for the Cloud Billing playground API."""
 
 from typing import Any, Dict, List, Literal, Optional
 

@@ -48,7 +48,7 @@ from cloud_billing import TencentCloudClient
 items = TencentCloudClient.from_env().fetch_billing_items_by_billing_cycle("2026-11")
 ```
 
-**No install?** Try the hosted playground: <https://cloud-billing-web.visionary-future.com> — credentials stay in your browser; the server is stateless and stores nothing.
+**No install?** Try the hosted playground: <https://cloud-billing-web.visionary-future.com> — load a sample bill without credentials, or enter your own (credentials stay in your browser; the server is stateless and stores nothing).
 
 ## Provider support matrix
 
@@ -107,6 +107,8 @@ uvx cloud-billing doctor --provider azure
 
 `doctor` prints missing environment variables and translates `AccessDenied`
 into the required policy, e.g. `AliyunBSSReadOnlyAccess` for Alibaba Cloud.
+For Azure it verifies the service-principal token only; the Cost Management
+role is not probed.
 
 ## Repo Layout
 

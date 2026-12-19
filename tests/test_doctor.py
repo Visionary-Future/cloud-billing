@@ -46,8 +46,8 @@ def test_missing_sdk_dependency_hints_extra(monkeypatch):
     result = doctor.run_doctor("aws")
     assert result.ok is False
     assert result.stage == "dependency"
-    assert "cloud-billing[aws]" in result.hint
-    assert "uvx" in result.hint
+    assert 'cloud-billing[aws]' in result.hint
+    assert 'uvx --from "cloud-billing[aws]"' in result.hint
 
 
 def test_azure_missing_dependency_has_no_extra_hint(monkeypatch):
@@ -92,6 +92,18 @@ def test_credentials_rejected_maps_to_env_var_hint(monkeypatch):
 
     def probe(provider_name, client):
         raise RuntimeError("HTTP request failed with status code: 401")
+
+    monkeypatch.setattr(doctor, "_probe", probe)
+    result = doctor.run_doctor("azure")
+    assert result.ok is False
+    assert "AZURE_TENANT_ID" in result.hint
+
+
+def test_azure_bad_client_400_maps_to_env_var_hint(monkeypatch):
+    _fake_client_factory(monkeypatch)
+
+    def probe(provider_name, client):
+        raise RuntimeError("HTTP request failed with status code: 400")
 
     monkeypatch.setattr(doctor, "_probe", probe)
     result = doctor.run_doctor("azure")
@@ -159,6 +171,21 @@ def test_alibaba_probe_requests_one_bill_row(monkeypatch):
 def test_aws_probe_queries_one_day():
     client = MagicMock()
     doctor._probe_aws(client, today=date(2026, 12, 19))
+    client.get_cost_and_usage.assert_called_once_with(
+        time_period={"Start": "2026-12-18", "End": "2026-12-19"},
+        granularity="DAILY",
+    )
+
+
+def test_aws_probe_uses_utc_date_by_default(monkeypatch):
+    class FixedDatetime(doctor.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 19, 1, 0, tzinfo=tz)
+
+    monkeypatch.setattr(doctor, "datetime", FixedDatetime)
+    client = MagicMock()
+    doctor._probe_aws(client)
     client.get_cost_and_usage.assert_called_once_with(
         time_period={"Start": "2026-12-18", "End": "2026-12-19"},
         granularity="DAILY",

@@ -172,9 +172,9 @@ def _provider_import_error(provider: str, exc: ImportError) -> str:
         return str(exc)
     return (
         f"{exc}\n"
-        f"install the provider extra: pip install 'cloud-billing[{extra}]'\n"
+        f'install the provider extra: pip install "cloud-billing[{extra}]"\n'
         f"or run it without installing: "
-        f"uvx --from 'cloud-billing[{extra}]' cloud-billing pull --provider {provider} ..."
+        f'uvx --from "cloud-billing[{extra}]" cloud-billing pull --provider {provider} ...'
     )
 
 

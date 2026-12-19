@@ -30,6 +30,7 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
 
 import api.index  # noqa: E402
+import api.models  # noqa: E402
 
 TABS = ["alibaba", "aws", "azure", "huawei", "tencent", "kubecost"]
 
@@ -88,3 +89,44 @@ def test_font_stack_and_tabular_nums(html):
 def test_azure_status_uses_fullwidth_ellipsis(html):
     assert "请稍候……" in html
     assert "请求……" in html
+
+
+def test_demo_mode_loads_sample_bills_and_exports_client_side(html):
+    assert "没有云账号？加载示例账单" in html
+    assert 'onclick="loadSampleBill()"' in html
+    assert "const DEMO_DATA = {" in html
+    assert "function downloadCsvRows" in html
+    for tab in TABS:
+        assert f"demoState.{tab}" in html
+    for provider in ["alibaba", "aws", "azure", "huawei", "tencent"]:
+        assert f"downloadCsvRows(demoState.{provider}" in html
+
+
+def test_each_cloud_has_readonly_guide_and_copyable_policy(html):
+    for provider in ["alibaba", "aws", "azure", "huawei", "tencent"]:
+        assert f'id="policy-{provider}"' in html
+        assert f"copyPolicy('policy-{provider}'" in html
+    assert "AliyunBSSReadOnlyAccess" in html
+    assert "ce:GetCostAndUsage" in html
+    assert "Cost Management Reader" in html
+    assert "BSS ReadOnlyAccess" in html
+    assert "QcloudBillingReadOnlyAccess" in html
+
+
+def test_authentication_docs_include_copyable_policy_json():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "docs" / "authentication.md").read_text(encoding="utf-8")
+    for needle in [
+        "bss:DescribeInstanceBill",
+        "ce:GetCostAndUsage",
+        "Cost Management Reader",
+        "bss:bill:view",
+        "billing:DescribeBillDetail",
+    ]:
+        assert needle in text
+
+
+def test_api_copy_uses_playground_wording():
+    assert "SaaS" not in (api.index.__doc__ or "")
+    assert "SaaS" not in (api.models.__doc__ or "")

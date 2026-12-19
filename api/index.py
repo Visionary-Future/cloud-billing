@@ -13,7 +13,7 @@
 # limitations under the License.
 
 """
-Cloud Billing SaaS — FastAPI entry point for Vercel.
+Cloud Billing playground API — FastAPI entry point for Vercel.
 
 Design principles:
 - Stateless: credentials are passed in each request body and never persisted server-side.
