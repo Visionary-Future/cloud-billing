@@ -65,7 +65,21 @@ items = TencentCloudClient.from_env().fetch_billing_items_by_billing_cycle("2026
 
 ## CLI
 
-不用写 Python，直接拉一个月统一格式的 `BillingItem` 并导出 CSV：
+CLI 通过 `uvx` 运行，`uvx` 随 [uv](https://docs.astral.sh/uv/) 一起安装。按你的系统装一次 `uv`：
+
+```bash
+# macOS / Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# macOS 也可以用 Homebrew
+brew install uv
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+# Windows 也可以用 winget
+winget install --id=astral-sh.uv -e
+```
+
+`uvx --version` 能输出版本后，不写 Python，直接拉一个月统一格式的 `BillingItem` 并导出 CSV：
 
 ```bash
 uvx --from "cloud-billing[alibaba]" cloud-billing pull --provider alibaba --month 2026-11 --csv out.csv

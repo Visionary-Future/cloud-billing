@@ -65,7 +65,23 @@ Async variants of the blocking methods carry an `_async` suffix (e.g. `fetch_bil
 
 ## CLI
 
-Pull one month of normalized `BillingItem` rows as CSV without writing Python:
+The CLI runs through `uvx`, which comes with [uv](https://docs.astral.sh/uv/).
+Install `uv` once on your platform:
+
+```bash
+# macOS / Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# macOS also
+brew install uv
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+# Windows also
+winget install --id=astral-sh.uv -e
+```
+
+Verify with `uvx --version`, then pull one month of normalized `BillingItem`
+rows as CSV without writing Python:
 
 ```bash
 uvx --from "cloud-billing[alibaba]" cloud-billing pull --provider alibaba --month 2026-11 --csv out.csv
