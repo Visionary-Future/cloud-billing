@@ -23,7 +23,7 @@ provider policy hint so the user knows what to attach in IAM/RAM/CAM.
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
 DOCTOR_PROVIDERS: tuple[str, ...] = ("alibaba", "aws", "azure", "huawei", "tencent")
@@ -214,7 +214,7 @@ def _probe_alibaba(client: Any, month: str) -> None:
 
 
 def _probe_aws(client: Any, today: Optional[date] = None) -> None:
-    end = today or date.today()
+    end = today or datetime.now(timezone.utc).date()
     start = end - timedelta(days=1)
     client.get_cost_and_usage(
         time_period={"Start": start.isoformat(), "End": end.isoformat()},
@@ -252,7 +252,7 @@ def _install_hint(provider: str) -> Optional[str]:
     extra = PROVIDER_EXTRAS.get(provider)
     if not extra:
         return None
-    return f"pip install 'cloud-billing[{extra}]' (or run with uvx --from 'cloud-billing[{extra}]')"
+    return f'pip install "cloud-billing[{extra}]" (or run with uvx --from "cloud-billing[{extra}]")'
 
 
 def _format_error(exc: BaseException) -> str:
@@ -306,5 +306,7 @@ def _hint_for_error(provider: str, message: str) -> Optional[str]:
     if any(marker in lowered for marker in _PERMISSION_MARKERS):
         return PERMISSION_HINTS[provider]
     if any(marker in lowered for marker in _AUTH_MARKERS):
+        return CREDENTIAL_HINTS[provider]
+    if provider == "azure" and "status code: 400" in lowered:
         return CREDENTIAL_HINTS[provider]
     return None

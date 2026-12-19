@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Tests for the SaaS API entry point (api/index.py).
+"""Tests for the playground API entry point (api/index.py).
 
 Skipped when the [saas] extra (fastapi/httpx) is not installed — the bare
 install CI job must still be able to import the test suite.

@@ -48,7 +48,7 @@ from cloud_billing import TencentCloudClient
 items = TencentCloudClient.from_env().fetch_billing_items_by_billing_cycle("2026-11")
 ```
 
-**不想装？** 直接用网页版：<https://cloud-billing-web.visionary-future.com> —— 凭证只存在浏览器里，服务端无状态、不保存任何东西。
+**不想装？** 直接用网页版：<https://cloud-billing-web.visionary-future.com> —— 没有云账号也能加载示例账单看界面和 CSV 导出；用自己的凭证时，凭证只存在浏览器里，服务端无状态、不保存任何东西。
 
 ## 云厂商支持矩阵
 
@@ -101,7 +101,7 @@ uvx cloud-billing doctor --provider azure
 ```
 
 `doctor` 会列出缺失的环境变量，并把 `AccessDenied` 翻译成需要的策略，例如阿里云缺
-`AliyunBSSReadOnlyAccess`。
+`AliyunBSSReadOnlyAccess`。Azure 只验证服务主体 token，不探测 Cost Management 角色。
 
 ## 仓库结构
 

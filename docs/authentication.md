@@ -222,6 +222,111 @@ permissions. Azure is part of the core install; no extra needed.
 it has no credentials of its own. Put any reverse-proxy authentication in
 front of it.
 
+## Read-only policy JSON
+
+Copy-paste minimal policies for a billing-only identity. Prefer the provider's
+managed read-only policy when one fits; these snippets are the tightest set for
+the SDK's pull methods.
+
+### Alibaba Cloud (RAM)
+
+```json
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "bss:DescribeInstanceBill",
+        "bss:QueryInstanceBill",
+        "bss:DescribeInstanceAmortizedCostByAmortizationPeriod"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+### AWS (IAM)
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ce:GetCostAndUsage",
+        "budgets:ViewBudget",
+        "cloudwatch:GetMetricStatistics",
+        "cloudwatch:GetMetricData",
+        "tag:GetResources"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+### Azure (RBAC)
+
+Grant the built-in **Cost Management Reader** role to the service principal at
+the billing account scope:
+
+```json
+{
+  "roleDefinitionName": "Cost Management Reader",
+  "roleDefinitionId": "/providers/Microsoft.Authorization/roleDefinitions/72fafb9e-0641-4937-9268-a91bfd8191a3",
+  "principalType": "ServicePrincipal",
+  "principalId": "<service-principal-object-id>",
+  "scope": "/providers/Microsoft.Billing/billingAccounts/<billing-account-id>"
+}
+```
+
+### Huawei Cloud (IAM)
+
+Attach the `BSS ReadOnlyAccess` system policy, or use this minimal policy:
+
+```json
+{
+  "Version": "1.1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "bss:bill:view",
+        "bss:billDetail:view",
+        "bss:monthlyBill:view",
+        "bss:resource:view"
+      ],
+      "Resource": ["*"]
+    }
+  ]
+}
+```
+
+### Tencent Cloud (CAM)
+
+Attach `QcloudBillingReadOnlyAccess`, or use this minimal policy:
+
+```json
+{
+  "version": "2.0",
+  "statement": [
+    {
+      "effect": "allow",
+      "action": [
+        "billing:DescribeBillDetail",
+        "billing:DescribeBillResourceSummary",
+        "billing:DescribeBillSummaryByProduct",
+        "billing:DescribeAccountBalance"
+      ],
+      "resource": ["*"]
+    }
+  ]
+}
+```
+
 ## Security notes
 
 - Never hardcode credentials in source code; use environment variables or a

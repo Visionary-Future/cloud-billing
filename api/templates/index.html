@@ -44,8 +44,44 @@
       <button id="tab-kubecost" onclick="switchTab('kubecost')" class="pb-3 px-1 text-sm tab-inactive">Kubecost</button>
     </div>
 
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">
+      <p class="text-sm text-gray-600">没有云账号？先看示例账单和 CSV 导出效果。示例数据只在本页生成，不会上传。</p>
+      <button type="button" id="btn-demo" onclick="loadSampleBill()"
+        class="border border-blue-500 text-blue-600 hover:bg-blue-100 text-sm font-medium px-4 py-2 rounded transition whitespace-nowrap">
+        没有云账号？加载示例账单
+      </button>
+    </div>
+
     <!-- ==================== ALIBABA PANEL ==================== -->
     <div id="panel-alibaba">
+      <details class="mb-4 bg-white rounded-xl shadow-sm px-4 py-3 text-sm text-gray-600">
+        <summary class="cursor-pointer font-medium text-gray-700">一分钟拿只读 AK 和策略</summary>
+        <ol class="mt-3 list-decimal list-inside space-y-1 text-xs leading-5">
+          <li>阿里云 RAM 控制台创建用户，勾选 OpenAPI 调用访问并创建 AccessKey。</li>
+          <li>给用户绑定 <span class="font-medium">AliyunBSSReadOnlyAccess</span> 系统策略，或粘贴下方最小策略。</li>
+          <li>把 AccessKey ID / Secret 填到下方，账期填 YYYY-MM 后点查询。</li>
+        </ol>
+        <div class="mt-4">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs text-gray-500">只读策略 JSON</span>
+            <button type="button" onclick="copyPolicy('policy-alibaba', this)" class="text-xs text-blue-600 hover:underline">复制</button>
+          </div>
+          <pre id="policy-alibaba" class="overflow-x-auto rounded bg-gray-50 p-3 text-xs text-gray-700">{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "bss:DescribeInstanceBill",
+        "bss:QueryInstanceBill",
+        "bss:DescribeInstanceAmortizedCostByAmortizationPeriod"
+      ],
+      "Resource": "*"
+    }
+  ]
+}</pre>
+        </div>
+      </details>
       <form id="form-alibaba" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
         <h2 class="font-semibold text-gray-700 text-sm">阿里云凭证</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -114,6 +150,36 @@
 
     <!-- ==================== AWS PANEL ==================== -->
     <div id="panel-aws" class="hidden">
+      <details class="mb-4 bg-white rounded-xl shadow-sm px-4 py-3 text-sm text-gray-600">
+        <summary class="cursor-pointer font-medium text-gray-700">一分钟拿只读 AK 和策略</summary>
+        <ol class="mt-3 list-decimal list-inside space-y-1 text-xs leading-5">
+          <li>AWS IAM 控制台创建只读用户，创建 Access Key（不勾选控制台登录）。</li>
+          <li>给用户绑定下方内联策略；账户里需先启用 Cost Explorer。</li>
+          <li>填 Access Key ID / Secret Access Key 和日期范围后点查询。</li>
+        </ol>
+        <div class="mt-4">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs text-gray-500">只读策略 JSON</span>
+            <button type="button" onclick="copyPolicy('policy-aws', this)" class="text-xs text-blue-600 hover:underline">复制</button>
+          </div>
+          <pre id="policy-aws" class="overflow-x-auto rounded bg-gray-50 p-3 text-xs text-gray-700">{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ce:GetCostAndUsage",
+        "budgets:ViewBudget",
+        "cloudwatch:GetMetricStatistics",
+        "cloudwatch:GetMetricData",
+        "tag:GetResources"
+      ],
+      "Resource": "*"
+    }
+  ]
+}</pre>
+        </div>
+      </details>
       <form id="form-aws" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
         <h2 class="font-semibold text-gray-700 text-sm">AWS 凭证</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -187,6 +253,27 @@
 
     <!-- ==================== AZURE PANEL ==================== -->
     <div id="panel-azure" class="hidden">
+      <details class="mb-4 bg-white rounded-xl shadow-sm px-4 py-3 text-sm text-gray-600">
+        <summary class="cursor-pointer font-medium text-gray-700">一分钟拿只读 AK 和策略</summary>
+        <ol class="mt-3 list-decimal list-inside space-y-1 text-xs leading-5">
+          <li>Entra ID 注册应用并创建 client secret，记下租户 ID 和客户端 ID。</li>
+          <li>在账单账户范围授予内置角色 <span class="font-medium">Cost Management Reader</span>（下方 JSON 列出角色 ID 和授权范围）。</li>
+          <li>填 Tenant ID / Client ID / Secret、Billing Account ID 和日期范围后生成报告。</li>
+        </ol>
+        <div class="mt-4">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs text-gray-500">RBAC 授权 JSON</span>
+            <button type="button" onclick="copyPolicy('policy-azure', this)" class="text-xs text-blue-600 hover:underline">复制</button>
+          </div>
+          <pre id="policy-azure" class="overflow-x-auto rounded bg-gray-50 p-3 text-xs text-gray-700">{
+  "roleDefinitionName": "Cost Management Reader",
+  "roleDefinitionId": "/providers/Microsoft.Authorization/roleDefinitions/72fafb9e-0641-4937-9268-a91bfd8191a3",
+  "principalType": "ServicePrincipal",
+  "principalId": "&lt;service-principal-object-id&gt;",
+  "scope": "/providers/Microsoft.Billing/billingAccounts/&lt;billing-account-id&gt;"
+}</pre>
+        </div>
+      </details>
       <form id="form-azure" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
         <h2 class="font-semibold text-gray-700 text-sm">Azure 凭证（中国区）</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -259,10 +346,56 @@
           </a>
         </div>
       </div>
+      <div id="az-demo-result" class="mt-4 hidden">
+        <div class="flex items-center justify-between mb-2">
+          <span id="az-count" class="text-sm text-gray-500"></span>
+        </div>
+        <div id="table-container" class="bg-white rounded-xl shadow-sm overflow-x-auto">
+          <table class="min-w-full text-xs text-left">
+            <thead id="az-thead" class="bg-gray-50 text-gray-500 uppercase sticky top-0"></thead>
+            <tbody id="az-tbody" class="divide-y divide-gray-100"></tbody>
+          </table>
+        </div>
+        <div class="mt-3">
+          <button type="button" onclick="downloadAzCsv()" id="btn-az-csv"
+            class="hidden border border-green-500 text-green-600 hover:bg-green-50 text-sm font-medium px-5 py-2 rounded transition">
+            下载 CSV
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- ==================== HUAWEI PANEL ==================== -->
     <div id="panel-huawei" class="hidden">
+      <details class="mb-4 bg-white rounded-xl shadow-sm px-4 py-3 text-sm text-gray-600">
+        <summary class="cursor-pointer font-medium text-gray-700">一分钟拿只读 AK 和策略</summary>
+        <ol class="mt-3 list-decimal list-inside space-y-1 text-xs leading-5">
+          <li>华为云 IAM 控制台创建只读用户，新增访问密钥，并记下我的凭证里的 Domain ID。</li>
+          <li>给用户绑定 <span class="font-medium">BSS ReadOnlyAccess</span> 系统策略，或粘贴下方策略。</li>
+          <li>填 Access Key / Secret Key / Domain ID、region 和账期后点查询。</li>
+        </ol>
+        <div class="mt-4">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs text-gray-500">只读策略 JSON</span>
+            <button type="button" onclick="copyPolicy('policy-huawei', this)" class="text-xs text-blue-600 hover:underline">复制</button>
+          </div>
+          <pre id="policy-huawei" class="overflow-x-auto rounded bg-gray-50 p-3 text-xs text-gray-700">{
+  "Version": "1.1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "bss:bill:view",
+        "bss:billDetail:view",
+        "bss:monthlyBill:view",
+        "bss:resource:view"
+      ],
+      "Resource": ["*"]
+    }
+  ]
+}</pre>
+        </div>
+      </details>
       <form id="form-huawei" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
         <h2 class="font-semibold text-gray-700 text-sm">华为云凭证</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -327,6 +460,35 @@
 
     <!-- ==================== TENCENT PANEL ==================== -->
     <div id="panel-tencent" class="hidden">
+      <details class="mb-4 bg-white rounded-xl shadow-sm px-4 py-3 text-sm text-gray-600">
+        <summary class="cursor-pointer font-medium text-gray-700">一分钟拿只读 AK 和策略</summary>
+        <ol class="mt-3 list-decimal list-inside space-y-1 text-xs leading-5">
+          <li>腾讯云 CAM 控制台创建子用户，勾选编程访问并生成 SecretId / SecretKey。</li>
+          <li>给子用户绑定 <span class="font-medium">QcloudBillingReadOnlyAccess</span> 策略，或粘贴下方策略。</li>
+          <li>填 Secret ID / Secret Key、region 和月份后点查询。</li>
+        </ol>
+        <div class="mt-4">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs text-gray-500">只读策略 JSON</span>
+            <button type="button" onclick="copyPolicy('policy-tencent', this)" class="text-xs text-blue-600 hover:underline">复制</button>
+          </div>
+          <pre id="policy-tencent" class="overflow-x-auto rounded bg-gray-50 p-3 text-xs text-gray-700">{
+  "version": "2.0",
+  "statement": [
+    {
+      "effect": "allow",
+      "action": [
+        "billing:DescribeBillDetail",
+        "billing:DescribeBillResourceSummary",
+        "billing:DescribeBillSummaryByProduct",
+        "billing:DescribeAccountBalance"
+      ],
+      "resource": ["*"]
+    }
+  ]
+}</pre>
+        </div>
+      </details>
       <form id="form-tencent" class="bg-white rounded-xl shadow-sm p-6 space-y-4">
         <h2 class="font-semibold text-gray-700 text-sm">腾讯云凭证</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -441,6 +603,10 @@
             </svg>
             查询
           </button>
+          <button type="button" onclick="downloadKcCsv()" id="btn-kc-csv"
+            class="hidden border border-green-500 text-green-600 hover:bg-green-50 text-sm font-medium px-5 py-2 rounded transition">
+            下载 CSV
+          </button>
         </div>
       </form>
       <div id="kc-status" class="mt-4 text-sm text-gray-500 hidden"></div>
@@ -464,6 +630,7 @@
     // Helpers
     // -----------------------------------------------------------------------
     const BASE = '';  // same origin; empty string works for both local and prod
+    const demoState = { alibaba: null, aws: null, azure: null, huawei: null, tencent: null, kubecost: null };
 
     function lastMonth() {
       const d = new Date();
@@ -530,7 +697,9 @@
 
     // Tab switching
     const ALL_TABS = ['alibaba', 'aws', 'azure', 'huawei', 'tencent', 'kubecost'];
+    let currentTab = 'alibaba';
     function switchTab(tab) {
+      currentTab = tab;
       ALL_TABS.forEach(t => {
         document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
         document.getElementById(`tab-${t}`).className = `pb-3 px-1 text-sm ${t === tab ? 'tab-active' : 'tab-inactive'}`;
@@ -539,6 +708,8 @@
 
     // Generic query + CSV for JSON-list endpoints
     async function genericFetch(endpoint, body, spinnerId, btnId, statusId, resultId, countId, theadId, tbodyId, csvBtnId) {
+      const demoKey = Object.keys(DEMO_TABLES).find(k => DEMO_TABLES[k].csvBtnId === csvBtnId);
+      if (demoKey) demoState[demoKey] = null;
       setLoading(spinnerId, btnId, true);
       document.getElementById(statusId).classList.add('hidden');
       document.getElementById(resultId).classList.add('hidden');
@@ -585,6 +756,110 @@
     }
 
     // -----------------------------------------------------------------------
+    // Demo mode: sample bills rendered and exported entirely in the browser
+    // -----------------------------------------------------------------------
+    const DEMO_TABLES = {
+      alibaba: { statusId: 'ali-status', resultId: 'ali-result', countId: 'ali-count', theadId: 'ali-thead', tbodyId: 'ali-tbody', csvBtnId: 'btn-ali-csv' },
+      aws: { statusId: 'aws-status', resultId: 'aws-result', countId: 'aws-count', theadId: 'aws-thead', tbodyId: 'aws-tbody', csvBtnId: 'btn-aws-csv' },
+      huawei: { statusId: 'hw-status', resultId: 'hw-result', countId: 'hw-count', theadId: 'hw-thead', tbodyId: 'hw-tbody', csvBtnId: 'btn-hw-csv' },
+      tencent: { statusId: 'tx-status', resultId: 'tx-result', countId: 'tx-count', theadId: 'tx-thead', tbodyId: 'tx-tbody', csvBtnId: 'btn-tx-csv' },
+      kubecost: { statusId: 'kc-status', resultId: 'kc-result', countId: 'kc-count', theadId: 'kc-thead', tbodyId: 'kc-tbody', csvBtnId: 'btn-kc-csv' },
+    };
+    const DEMO_DATA = {
+      alibaba: [
+        { BillingCycle: '2026-11', BillingDate: '2026-11-01', ProductName: 'ECS', InstanceID: 'i-bp1demo01', Region: 'cn-hangzhou', SubscriptionType: 'PayAsYouGo', PretaxAmount: 128.4, Currency: 'CNY' },
+        { BillingCycle: '2026-11', BillingDate: '2026-11-01', ProductName: 'RDS', InstanceID: 'rm-bp1demo02', Region: 'cn-hangzhou', SubscriptionType: 'Subscription', PretaxAmount: 86.0, Currency: 'CNY' },
+        { BillingCycle: '2026-11', BillingDate: '2026-11-01', ProductName: 'OSS', InstanceID: 'oss-demo-bucket', Region: 'cn-hangzhou', SubscriptionType: 'PayAsYouGo', PretaxAmount: 12.6, Currency: 'CNY' },
+      ],
+      aws: [
+        { Start: '2026-11-01', End: '2026-12-01', Service: 'Amazon EC2', Metric: 'UnblendedCost', Amount: 428.5, Unit: 'USD' },
+        { Start: '2026-11-01', End: '2026-12-01', Service: 'Amazon S3', Metric: 'UnblendedCost', Amount: 96.2, Unit: 'USD' },
+        { Start: '2026-11-01', End: '2026-12-01', Service: 'Amazon RDS', Metric: 'UnblendedCost', Amount: 210.0, Unit: 'USD' },
+      ],
+      azure: [
+        { billingPeriodStartDate: '2026-11-01', ProductName: 'Virtual Machines', meterCategory: 'Compute', resourceLocation: 'chinaeast2', costInBillingCurrency: 318.2, billingCurrency: 'CNY' },
+        { billingPeriodStartDate: '2026-11-01', ProductName: 'Storage', meterCategory: 'Storage', resourceLocation: 'chinaeast2', costInBillingCurrency: 64.5, billingCurrency: 'CNY' },
+        { billingPeriodStartDate: '2026-11-01', ProductName: 'SQL Database', meterCategory: 'Databases', resourceLocation: 'chinaeast2', costInBillingCurrency: 142.0, billingCurrency: 'CNY' },
+      ],
+      huawei: [
+        { bill_cycle: '2026-11', service_type_name: 'ECS', resource_type_name: 'Cloud Server', account_name: 'demo-account', consume_amount: 256.8, official_amount: 300.0 },
+        { bill_cycle: '2026-11', service_type_name: 'OBS', resource_type_name: 'Object Storage', account_name: 'demo-account', consume_amount: 42.3, official_amount: 50.0 },
+      ],
+      tencent: [
+        { ProductName: '云服务器 CVM', SubProductName: '标准型', InstanceId: 'ins-demo01', Region: '华南地区（广州）', TransactionTime: '2026-11-01 00:00:00', TotalCost: '198.00', Currency: 'CNY', BillingMode: 'postPay' },
+        { ProductName: '云数据库 MySQL', SubProductName: '高可用版', InstanceId: 'cdb-demo02', Region: '华南地区（广州）', TransactionTime: '2026-11-01 00:00:00', TotalCost: '76.50', Currency: 'CNY', BillingMode: 'prePay' },
+      ],
+      kubecost: [
+        { cluster_name: 'prod-cluster', namespace: 'payments', workload_name: 'api', total_cost: '42.10', cpu_cost: '20.00', memory_cost: '12.10', storage_cost: '5.00', network_cost: '5.00', cloud_provider: 'aws', region: 'us-east-1' },
+        { cluster_name: 'prod-cluster', namespace: 'search', workload_name: 'indexer', total_cost: '18.60', cpu_cost: '9.00', memory_cost: '6.60', storage_cost: '2.00', network_cost: '1.00', cloud_provider: 'aws', region: 'us-east-1' },
+      ],
+    };
+
+    function loadSampleBill() {
+      const tab = currentTab;
+      const rows = DEMO_DATA[tab];
+      if (!rows) return;
+      demoState[tab] = rows;
+      if (tab === 'azure') {
+        document.getElementById('az-status').classList.add('hidden');
+        document.getElementById('az-result').classList.add('hidden');
+        renderTable('az-thead', 'az-tbody', rows);
+        document.getElementById('az-count').textContent = `示例数据 · 共 ${rows.length} 条`;
+        document.getElementById('az-demo-result').classList.remove('hidden');
+        document.getElementById('btn-az-csv').classList.remove('hidden');
+        return;
+      }
+      const cfg = DEMO_TABLES[tab];
+      document.getElementById(cfg.statusId).classList.add('hidden');
+      renderTable(cfg.theadId, cfg.tbodyId, rows);
+      document.getElementById(cfg.countId).textContent = `示例数据 · 共 ${rows.length} 条`;
+      document.getElementById(cfg.resultId).classList.remove('hidden');
+      document.getElementById(cfg.csvBtnId).classList.remove('hidden');
+    }
+
+    function csvCell(value) {
+      if (value === null || value === undefined) return '';
+      const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+      return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    }
+
+    function downloadCsvRows(rows, filename) {
+      if (!rows || !rows.length) return;
+      const keys = Object.keys(rows[0]);
+      const lines = [keys.map(csvCell).join(',')].concat(rows.map(row => keys.map(k => csvCell(row[k])).join(',')));
+      const blob = new Blob(['\uFEFF' + lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function copyPolicy(id, btn) {
+      const text = document.getElementById(id).textContent;
+      const old = btn.textContent;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        btn.textContent = '已复制';
+      } catch (e) {
+        btn.textContent = '复制失败';
+      }
+      setTimeout(() => { btn.textContent = old; }, 1500);
+    }
+
+    // -----------------------------------------------------------------------
     // Init: restore saved credentials + default dates
     // -----------------------------------------------------------------------
     window.addEventListener('DOMContentLoaded', () => {
@@ -628,6 +903,7 @@
       genericFetch('/api/alibaba/billing', body, 'ali-spinner', 'btn-ali-query', 'ali-status', 'ali-result', 'ali-count', 'ali-thead', 'ali-tbody', 'btn-ali-csv');
     }
     function downloadAliCsv() {
+      if (demoState.alibaba) { downloadCsvRows(demoState.alibaba, 'demo_alibaba_billing.csv'); return; }
       genericCsvDownload('/api/alibaba/billing/csv', getAliBody(), 'ali-status', `alibaba_billing_${document.getElementById('ali-cycle').value}.csv`);
     }
 
@@ -658,6 +934,9 @@
 
     async function startAzure() {
       const creds = getAzCreds();
+      demoState.azure = null;
+      document.getElementById('az-demo-result').classList.add('hidden');
+      document.getElementById('btn-az-csv').classList.add('hidden');
       const body = {
         ...creds,
         billing_account_id: document.getElementById('az-account').value.trim(),
@@ -739,6 +1018,10 @@
       }
     }
 
+    function downloadAzCsv() {
+      if (demoState.azure) { downloadCsvRows(demoState.azure, 'demo_azure_billing.csv'); }
+    }
+
     // -----------------------------------------------------------------------
     // AWS
     // -----------------------------------------------------------------------
@@ -760,6 +1043,7 @@
       genericFetch('/api/aws/cost-and-usage', body, 'aws-spinner', 'btn-aws-query', 'aws-status', 'aws-result', 'aws-count', 'aws-thead', 'aws-tbody', 'btn-aws-csv');
     }
     function downloadAwsCsv() {
+      if (demoState.aws) { downloadCsvRows(demoState.aws, 'demo_aws_cost.csv'); return; }
       genericCsvDownload('/api/aws/cost-and-usage/csv', getAwsBody(), 'aws-status', `aws_cost_${document.getElementById('aws-start').value}_${document.getElementById('aws-end').value}.csv`);
     }
 
@@ -783,6 +1067,7 @@
       genericFetch('/api/huawei/monthly-bill', body, 'hw-spinner', 'btn-hw-query', 'hw-status', 'hw-result', 'hw-count', 'hw-thead', 'hw-tbody', 'btn-hw-csv');
     }
     function downloadHwCsv() {
+      if (demoState.huawei) { downloadCsvRows(demoState.huawei, 'demo_huawei_bill.csv'); return; }
       genericCsvDownload('/api/huawei/monthly-bill/csv', getHwBody(), 'hw-status', `huawei_bill_${document.getElementById('hw-cycle').value}.csv`);
     }
 
@@ -808,6 +1093,7 @@
       genericFetch('/api/tencent/bill-detail', body, 'tx-spinner', 'btn-tx-query', 'tx-status', 'tx-result', 'tx-count', 'tx-thead', 'tx-tbody', 'btn-tx-csv');
     }
     function downloadTxCsv() {
+      if (demoState.tencent) { downloadCsvRows(demoState.tencent, 'demo_tencent_bill.csv'); return; }
       genericCsvDownload('/api/tencent/bill-detail/csv', getTxBody(), 'tx-status', `tencent_bill_${document.getElementById('tx-month').value}.csv`);
     }
 
@@ -850,6 +1136,8 @@
       if (!body.base_url || !body.start_date || !body.end_date) {
         showError('kc-status', '请填写 Kubecost 地址和日期范围'); return;
       }
+      demoState.kubecost = null;
+      document.getElementById('btn-kc-csv').classList.add('hidden');
       setLoading('kc-spinner', 'btn-kc-query', true);
       document.getElementById('kc-status').classList.add('hidden');
       document.getElementById('kc-result').classList.add('hidden');
@@ -871,6 +1159,9 @@
       } finally {
         setLoading('kc-spinner', 'btn-kc-query', false);
       }
+    }
+    function downloadKcCsv() {
+      if (demoState.kubecost) { downloadCsvRows(demoState.kubecost, 'demo_kubecost_allocation.csv'); }
     }
 
   </script>

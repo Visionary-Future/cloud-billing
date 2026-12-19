@@ -183,8 +183,8 @@ def test_pull_missing_sdk_hints_uvx_and_extra(monkeypatch, capsys):
     assert cli.main(["pull", "--provider", "aws", "--month", "2026-11"]) == 1
     err = capsys.readouterr().err
     assert "missing boto3" in err
-    assert "pip install 'cloud-billing[aws]'" in err
-    assert "uvx --from 'cloud-billing[aws]' cloud-billing pull --provider aws ..." in err
+    assert 'pip install "cloud-billing[aws]"' in err
+    assert 'uvx --from "cloud-billing[aws]" cloud-billing pull --provider aws ...' in err
 
 
 def test_pull_missing_env_vars_is_readable(monkeypatch, capsys):
