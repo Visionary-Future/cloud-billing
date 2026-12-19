@@ -63,6 +63,32 @@ items = TencentCloudClient.from_env().fetch_billing_items_by_billing_cycle("2026
 
 阻塞式方法都有带 `_async` 后缀的异步版本（例如 `fetch_billing_items_by_billing_cycle_async`）。
 
+## CLI
+
+不用写 Python，直接拉一个月统一格式的 `BillingItem` 并导出 CSV：
+
+```bash
+uvx --from "cloud-billing[alibaba]" cloud-billing pull --provider alibaba --month 2026-11 --csv out.csv
+uvx --from "cloud-billing[aws]"     cloud-billing pull --provider aws     --month 2026-11 --csv out.csv
+uvx --from "cloud-billing[huawei]"  cloud-billing pull --provider huawei  --month 2026-11 --csv out.csv
+uvx --from "cloud-billing[tencent]" cloud-billing pull --provider tencent --month 2026-11 --csv out.csv
+```
+
+不传 `--csv` 就输出到 stdout；`--region` 覆盖默认 region。必须带
+`--from "cloud-billing[<provider>]"`，因为 `uvx cloud-billing` 只装核心包，不带云厂商
+SDK。Azure 不在 `pull` 里：它只提供 RI 账单报告，不提供统一的月度 `BillingItem`。
+
+检查某一家的凭证和账单只读权限（覆盖阿里云、AWS、Azure、华为云、腾讯云）：
+
+```bash
+uvx --from "cloud-billing[alibaba]" cloud-billing doctor --provider alibaba
+uvx --from "cloud-billing[aws]"     cloud-billing doctor --provider aws
+uvx cloud-billing doctor --provider azure
+```
+
+`doctor` 会列出缺失的环境变量，并把 `AccessDenied` 翻译成需要的策略，例如阿里云缺
+`AliyunBSSReadOnlyAccess`。
+
 ## 仓库结构
 
 - `cloud_billing/` — Python 包。每家云一个 client，账单条目都是 Pydantic 模型，`ProviderCredentials.from_env()` 支持从环境变量读凭证。
