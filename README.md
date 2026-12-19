@@ -9,14 +9,59 @@ Python SDK and a stateless web app for pulling billing data from Alibaba Cloud, 
 
 [简体中文](README.zh.md)
 
-## Supported Cloud Providers
+## Quick Start: first bill in three steps
 
-- **Alibaba Cloud** — instance bills and amortized cost
-- **AWS** — cost and usage from AWS Cost Explorer, daily or monthly granularity
-- **Azure** — Cost Management reports (generate, then poll, with CSV export)
-- **Huawei Cloud** — monthly bill summary from the BSS API
-- **Tencent Cloud** — bill details, resource and product summaries, account balance
-- **Kubecost** — allocation data and connection testing
+```bash
+pip install "cloud-billing[alibaba]"            # 1. install only the providers you use
+export ALIBABA_CLOUD_ACCESS_KEY_ID=...
+export ALIBABA_CLOUD_ACCESS_KEY_SECRET=...
+python - <<'PY'                                 # 2. pull one month, already normalized
+from cloud_billing import AlibabaCloudClient
+
+client = AlibabaCloudClient.from_env(region_id="cn-hangzhou")
+items = client.fetch_billing_items_by_billing_cycle("2026-11")
+print(f"{len(items)} items, total {sum(i.amount for i in items):.2f}")
+PY
+```
+
+3. Need a key? Create a read-only user — [docs/authentication.md](docs/authentication.md) lists the exact policy per provider (`AliyunBSSReadOnlyAccess`, `ce:GetCostAndUsage`, Cost Management Reader).
+
+Every provider returns the same `BillingItem` model (`product_name`, `instance_id`, `amount`, `currency`, `region`, `tags`, ...), so the downstream code is identical across clouds:
+
+```python
+# AWS
+from cloud_billing import AWSCloudClient
+
+items = AWSCloudClient.from_env().get_billing_items(
+    time_period={"Start": "2026-11-01", "End": "2026-12-01"},
+    group_by=[{"Type": "DIMENSION", "Key": "SERVICE"}],
+)
+
+# Huawei Cloud
+from cloud_billing import HuaweiCloudClient
+
+items, error = HuaweiCloudClient.from_env().query_monthly_bills("2026-11")
+
+# Tencent Cloud
+from cloud_billing import TencentCloudClient
+
+items = TencentCloudClient.from_env().fetch_billing_items_by_billing_cycle("2026-11")
+```
+
+**No install?** Try the hosted playground: <https://cloud-billing-web.visionary-future.com> — credentials stay in your browser; the server is stateless and stores nothing.
+
+## Provider support matrix
+
+| Provider | Monthly / instance bill (`BillingItem`) | Other data | Budgets | Usage | Tags | Install |
+| --- | --- | --- | --- | --- | --- | --- |
+| Alibaba Cloud | `fetch_billing_items_by_billing_cycle` | amortized cost | ✓ | ✓ | ✓ | `cloud-billing[alibaba]` |
+| AWS | `get_billing_items` | raw Cost Explorer (`get_cost_and_usage`) | ✓ | ✓ | ✓ | `cloud-billing[aws]` |
+| Huawei Cloud | `query_monthly_bills` | monthly bill summary | ✓ | ✓ | ✓ | `cloud-billing[huawei]` |
+| Tencent Cloud | `fetch_billing_items_by_billing_cycle` | resource / product summary, account balance | ✓ | ✓ | ✓ | `cloud-billing[tencent]` |
+| Azure | — (RI billing report CSV) | `get_ri_csv_as_json` | — | — | — | core |
+| Kubecost | — | allocation data, connection test | — | — | — | core |
+
+Async variants of the blocking methods carry an `_async` suffix (e.g. `fetch_billing_items_by_billing_cycle_async`).
 
 ## Repo Layout
 
@@ -26,24 +71,17 @@ Python SDK and a stateless web app for pulling billing data from Alibaba Cloud, 
 
 Provider SDKs are optional extras, so you only install what you use. Azure and Kubecost talk REST APIs and need no extra SDK.
 
-## Quick Start
-
-Install the package with only the cloud provider SDKs you need:
+## Install and per-provider examples
 
 ```bash
 pip install "cloud-billing[alibaba]"    # Alibaba Cloud
 pip install "cloud-billing[aws]"        # AWS
 pip install "cloud-billing[huawei]"     # Huawei Cloud
 pip install "cloud-billing[tencent]"    # Tencent Cloud
+pip install cloud-billing               # core only (no cloud vendor SDKs)
 ```
 
-Install only the core package (no cloud vendor dependencies):
-
-```bash
-pip install cloud-billing
-```
-
-Get billing data from Alibaba Cloud:
+Get raw billing data from Alibaba Cloud:
 
 ```python
 from cloud_billing.alibaba_cloud import AlibabaCloudClient

@@ -1,31 +1,122 @@
-name: Publish to PyPI
+name: Release and publish to PyPI
+
+# One manual button = one release. The version in pyproject.toml is the single
+# source of truth:
+#   1. check pyproject / cloud_billing.__version__ / CHANGELOG.md agree
+#   2. run the test suite
+#   3. tag v<version> and push the tag
+#   4. build the sdist + wheel and publish to PyPI (Trusted Publishing / OIDC)
+#   5. create the GitHub Release for that tag
+#
+# Publishing intentionally happens in THIS workflow rather than in a separate
+# `on: release` workflow: a GitHub Release created with the default
+# GITHUB_TOKEN does not trigger other workflows, which is why releases after
+# 0.1.25 never reached PyPI.
+#
+# This file name is the one registered as a PyPI Trusted Publisher, so keep it.
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run checks and build only; skip tag, PyPI publish and GitHub release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # push tag + create GitHub release
+  id-token: write   # PyPI Trusted Publishing (OIDC)
 
 jobs:
-  build-and-publish:
-    name: Build and publish to PyPI
+  release:
+    name: Release and publish
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      contents: read
-
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Require main branch for publishing
+        if: ${{ !inputs.dry_run }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases must be published from main, got $GITHUB_REF."
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install build dependencies
-        run: pip install build
+      - name: Install package with all vendor extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest build twine
+          pip install -e ".[alibaba,aws,huawei,tencent,saas]"
 
-      - name: Build package
-        run: python -m build
+      - name: Check version consistency (pyproject / package / CHANGELOG)
+        run: python scripts/check_release_consistency.py
+
+      - name: Run tests
+        run: pytest tests/ -q
+
+      - name: Resolve release version
+        id: version
+        run: |
+          VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Release version: v$VERSION"
+
+      - name: Check the tag is free (or already at HEAD)
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git fetch --tags --force
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            TAG_SHA=$(git rev-list -n1 "$TAG")
+            HEAD_SHA=$(git rev-parse HEAD)
+            if [ "$TAG_SHA" != "$HEAD_SHA" ]; then
+              echo "::error::Tag $TAG already exists on $TAG_SHA but HEAD is $HEAD_SHA. Bump the version in pyproject.toml instead of re-releasing."
+              exit 1
+            fi
+            echo "Tag $TAG already points at HEAD; continuing (idempotent re-run)."
+          fi
+
+      - name: Build sdist and wheel
+        run: |
+          python -m build
+          twine check dist/*
+
+      - name: Stop here on dry run
+        if: ${{ inputs.dry_run }}
+        run: |
+          echo "Dry run: skipped tag, PyPI publish and GitHub release."
+
+      - name: Create and push tag
+        if: ${{ !inputs.dry_run }}
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
 
       - name: Publish to PyPI
+        if: ${{ !inputs.dry_run }}
         uses: pypa/gh-action-pypi-publish@release/v1
+
+      - name: Create GitHub Release
+        if: ${{ !inputs.dry_run }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/*.whl
+            dist/*.tar.gz

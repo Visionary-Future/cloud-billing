@@ -9,14 +9,59 @@
 
 [English](README.md)
 
-## 支持的云厂商
+## 快速开始：三步拿到第一张账单
 
-- **阿里云** — 实例账单、摊销成本
-- **AWS** — Cost Explorer 的成本和用量，按日或按月
-- **Azure** — Cost Management 报告（生成后轮询，CSV 导出）
-- **华为云** — BSS API 月度账单汇总
-- **腾讯云** — 账单明细、资源和产品汇总、账户余额
-- **Kubecost** — 分摊数据、连通性测试
+```bash
+pip install "cloud-billing[alibaba]"            # 1. 用到哪家装哪家
+export ALIBABA_CLOUD_ACCESS_KEY_ID=...
+export ALIBABA_CLOUD_ACCESS_KEY_SECRET=...
+python - <<'PY'                                 # 2. 拉一个月，已经统一成 BillingItem
+from cloud_billing import AlibabaCloudClient
+
+client = AlibabaCloudClient.from_env(region_id="cn-hangzhou")
+items = client.fetch_billing_items_by_billing_cycle("2026-11")
+print(f"{len(items)} 条, 合计 {sum(i.amount for i in items):.2f}")
+PY
+```
+
+3. 还没有 AK？建一个只读用户 —— 每家云的最小权限策略写在 [docs/authentication.md](docs/authentication.md)（阿里云 `AliyunBSSReadOnlyAccess`、AWS `ce:GetCostAndUsage`、Azure Cost Management Reader）。
+
+每家云返回的都是同一个 `BillingItem` 模型（`product_name`、`instance_id`、`amount`、`currency`、`region`、`tags` 等），下游代码不需要按云区分：
+
+```python
+# AWS
+from cloud_billing import AWSCloudClient
+
+items = AWSCloudClient.from_env().get_billing_items(
+    time_period={"Start": "2026-11-01", "End": "2026-12-01"},
+    group_by=[{"Type": "DIMENSION", "Key": "SERVICE"}],
+)
+
+# 华为云
+from cloud_billing import HuaweiCloudClient
+
+items, error = HuaweiCloudClient.from_env().query_monthly_bills("2026-11")
+
+# 腾讯云
+from cloud_billing import TencentCloudClient
+
+items = TencentCloudClient.from_env().fetch_billing_items_by_billing_cycle("2026-11")
+```
+
+**不想装？** 直接用网页版：<https://cloud-billing-web.visionary-future.com> —— 凭证只存在浏览器里，服务端无状态、不保存任何东西。
+
+## 云厂商支持矩阵
+
+| 云厂商 | 月账单 / 实例账单（`BillingItem`） | 其它数据 | Budgets | Usage | Tags | 安装 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 阿里云 | `fetch_billing_items_by_billing_cycle` | 摊销成本 | ✓ | ✓ | ✓ | `cloud-billing[alibaba]` |
+| AWS | `get_billing_items` | Cost Explorer 原始数据（`get_cost_and_usage`） | ✓ | ✓ | ✓ | `cloud-billing[aws]` |
+| 华为云 | `query_monthly_bills` | 月度账单汇总 | ✓ | ✓ | ✓ | `cloud-billing[huawei]` |
+| 腾讯云 | `fetch_billing_items_by_billing_cycle` | 资源 / 产品汇总、账户余额 | ✓ | ✓ | ✓ | `cloud-billing[tencent]` |
+| Azure | —（仅 RI 账单报告 CSV） | `get_ri_csv_as_json` | — | — | — | core |
+| Kubecost | — | 分摊数据、连通性测试 | — | — | — | core |
+
+阻塞式方法都有带 `_async` 后缀的异步版本（例如 `fetch_billing_items_by_billing_cycle_async`）。
 
 ## 仓库结构
 
@@ -26,24 +71,17 @@
 
 云厂商 SDK 是可选依赖，用到哪家装哪家。Azure 和 Kubecost 走 REST 接口，不需要额外 SDK。
 
-## 快速开始
-
-按需安装（只装你要用的云厂商）：
+## 安装与各家示例
 
 ```bash
 pip install "cloud-billing[alibaba]"    # 阿里云
 pip install "cloud-billing[aws]"        # AWS
 pip install "cloud-billing[huawei]"     # 华为云
 pip install "cloud-billing[tencent]"    # 腾讯云
+pip install cloud-billing               # 只装核心包
 ```
 
-只装核心包（不带任何云厂商 SDK）：
-
-```bash
-pip install cloud-billing
-```
-
-查阿里云账单：
+查阿里云原始账单：
 
 ```python
 from cloud_billing.alibaba_cloud import AlibabaCloudClient
