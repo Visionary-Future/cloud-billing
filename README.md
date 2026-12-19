@@ -63,6 +63,51 @@ items = TencentCloudClient.from_env().fetch_billing_items_by_billing_cycle("2026
 
 Async variants of the blocking methods carry an `_async` suffix (e.g. `fetch_billing_items_by_billing_cycle_async`).
 
+## CLI
+
+The CLI runs through `uvx`, which comes with [uv](https://docs.astral.sh/uv/).
+Install `uv` once on your platform:
+
+```bash
+# macOS / Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# macOS also
+brew install uv
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+# Windows also
+winget install --id=astral-sh.uv -e
+```
+
+Verify with `uvx --version`, then pull one month of normalized `BillingItem`
+rows as CSV without writing Python:
+
+```bash
+uvx --from "cloud-billing[alibaba]" cloud-billing pull --provider alibaba --month 2026-11 --csv out.csv
+uvx --from "cloud-billing[aws]"     cloud-billing pull --provider aws     --month 2026-11 --csv out.csv
+uvx --from "cloud-billing[huawei]"  cloud-billing pull --provider huawei  --month 2026-11 --csv out.csv
+uvx --from "cloud-billing[tencent]" cloud-billing pull --provider tencent --month 2026-11 --csv out.csv
+```
+
+Omit `--csv` to write CSV to stdout; `--region` overrides the provider default.
+`--from "cloud-billing[<provider>]"` is required because `uvx cloud-billing`
+installs only the core package without vendor SDKs. Azure is not available in
+`pull`: it exposes the RI billing report rather than the unified monthly
+`BillingItem`.
+
+Check credentials and billing read permission for one provider (Alibaba, AWS,
+Azure, Huawei, Tencent):
+
+```bash
+uvx --from "cloud-billing[alibaba]" cloud-billing doctor --provider alibaba
+uvx --from "cloud-billing[aws]"     cloud-billing doctor --provider aws
+uvx cloud-billing doctor --provider azure
+```
+
+`doctor` prints missing environment variables and translates `AccessDenied`
+into the required policy, e.g. `AliyunBSSReadOnlyAccess` for Alibaba Cloud.
+
 ## Repo Layout
 
 - `cloud_billing/` — the Python package. One client per provider, Pydantic models for bill items, and `ProviderCredentials.from_env()` to load credentials from environment variables.

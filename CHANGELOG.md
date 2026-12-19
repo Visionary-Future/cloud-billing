@@ -17,6 +17,16 @@ since 1.0.0 (see docs/api-stability.md).
 
 ## [Unreleased]
 
+### Added
+
+- `cloud-billing` CLI (`cloud_billing.cli`): `pull` fetches one month of
+  normalized `BillingItem` rows as CSV for Alibaba Cloud, AWS, Huawei Cloud,
+  and Tencent Cloud; `doctor` checks credentials and billing read permissions
+  for Alibaba Cloud, AWS, Azure, Huawei Cloud, and Tencent Cloud, turning
+  `AccessDenied` into a provider policy hint. Vendor SDKs stay optional via
+  `cloud-billing[<provider>]`; missing SDKs print the matching `uvx --from`
+  command.
+
 ## [1.0.0] - 2026-12-09
 
 ### Added

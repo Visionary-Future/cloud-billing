@@ -72,6 +72,9 @@ Homepage = "https://github.com/visionary-future/cloud-billing"
 Repository = "https://github.com/visionary-future/cloud-billing"
 Issues = "https://github.com/visionary-future/cloud-billing/issues"
 
+[project.scripts]
+cloud-billing = "cloud_billing.cli:main"
+
 [tool.poetry]
 
 [[tool.poetry.source]]

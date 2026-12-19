@@ -23,6 +23,30 @@ raises an `ImportError` telling you which extra to install.
 > **Breaking change (0.2.0):** vendor SDKs moved out of the base
 > dependencies. Existing installs must add the matching extra.
 
+## CLI Without Installing the Package (uvx)
+
+The `cloud-billing` CLI can run ephemerally through `uvx`, which comes with
+[uv](https://docs.astral.sh/uv/). Install `uv` once:
+
+```bash
+# macOS / Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# macOS also
+brew install uv
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+# Windows also
+winget install --id=astral-sh.uv -e
+```
+
+Then run the CLI with the provider extra you need:
+
+```bash
+uvx --from "cloud-billing[aws]" cloud-billing pull --provider aws --month 2026-11 --csv out.csv
+uvx --from "cloud-billing[alibaba]" cloud-billing doctor --provider alibaba
+```
+
 ## Install with Poetry
 
 If you're using Poetry in your project:
