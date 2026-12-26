@@ -127,15 +127,21 @@ class AWSCloudClient:
             aws_secret_access_key=self.secret_access_key,
         )
         boto_config = BotoConfig(retries={"max_attempts": 1}, **config_kwargs)
+        # Cost Explorer and Budgets take their partition from region_name.
+        # In the `aws` partition both are global: botocore resolves every
+        # region to us-east-1, so passing region_name through changes nothing
+        # for global accounts. In `aws-cn` they have dedicated endpoints
+        # (ce.cn-northwest-1.amazonaws.com.cn); hard-coding us-east-1 sent
+        # China-partition credentials to the global endpoint and failed auth.
         self._ce_client = self._session.client(
             "ce",
-            region_name="us-east-1",
+            region_name=region_name,
             config=boto_config,
         )
-        # Budgets is a global service; CloudWatch and the tagging API are regional.
+        # CloudWatch and the tagging API are regional.
         self._budgets_client = self._session.client(
             "budgets",
-            region_name="us-east-1",
+            region_name=region_name,
             config=boto_config,
         )
         self._cloudwatch_client = self._session.client(
