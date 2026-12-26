@@ -62,17 +62,19 @@ class TestInit:
                 aws_secret_access_key="test-secret",
             )
 
-    def test_ce_client_uses_us_east_1(self):
+    def test_ce_client_honors_region_name(self):
+        # region_name decides the partition (aws vs aws-cn); it must reach
+        # the Cost Explorer client instead of being hard-coded to us-east-1.
         with patch("boto3.Session") as mock_session:
             mock_session_instance = mock_session.return_value
-            AWSCloudClient("AKIATEST", "test-secret", "ap-southeast-1")
+            AWSCloudClient("AKIATEST", "test-secret", "cn-north-1")
             ce_calls = [
                 call
                 for call in mock_session_instance.client.call_args_list
                 if call.args and call.args[0] == "ce"
             ]
             assert len(ce_calls) == 1
-            assert ce_calls[0].kwargs["region_name"] == "us-east-1"
+            assert ce_calls[0].kwargs["region_name"] == "cn-north-1"
             assert "config" in ce_calls[0].kwargs
 
     def test_botocore_retries_disabled(self):
@@ -96,7 +98,7 @@ class TestInit:
                 for call in mock_session_instance.client.call_args_list
                 if call.args
             }
-            assert regions["budgets"] == "us-east-1"
+            assert regions["budgets"] == "ap-southeast-1"
             assert regions["cloudwatch"] == "ap-southeast-1"
             assert regions["resourcegroupstaggingapi"] == "ap-southeast-1"
 

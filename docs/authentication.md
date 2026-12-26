@@ -124,6 +124,12 @@ billing read permissions (e.g. `AliyunBSSReadOnlyAccess`).
 The IAM user needs `ce:GetCostAndUsage`, `budgets:*`, and related read
 permissions.
 
+`region_name` selects the AWS partition. For global accounts any region
+works: Cost Explorer and Budgets are regionless there and resolve to
+`us-east-1`. For AWS China accounts (Beijing / Ningxia) pass `cn-north-1` or
+`cn-northwest-1`; the clients then use the `aws-cn` partition endpoints
+(`ce.cn-northwest-1.amazonaws.com.cn`, `budgets.amazonaws.com.cn`).
+
 ### Azure
 
 === "Positional (existing style)"

@@ -34,6 +34,17 @@ since 1.0.0 (see docs/api-stability.md).
   snippets for all supported providers. API copy now calls the hosted service
   a playground/demo rather than SaaS.
 
+### Fixed
+
+- `AWSCloudClient`: the Cost Explorer and Budgets clients now take their
+  region from `region_name` instead of a hard-coded `us-east-1`. In the
+  `aws` partition both services are regionless and still resolve to
+  `us-east-1`, so global accounts are unaffected. In the `aws-cn` partition
+  they resolve to `ce.cn-northwest-1.amazonaws.com.cn` and
+  `budgets.amazonaws.com.cn`; previously China-partition credentials were
+  sent to the global endpoint and failed authentication. Pass a China region
+  (`cn-north-1` or `cn-northwest-1`) as `region_name` for AWS China accounts.
+
 ## [1.0.0] - 2026-12-09
 
 ### Added
