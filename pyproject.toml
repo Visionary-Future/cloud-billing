@@ -1,6 +1,6 @@
 [project]
 name = "cloud-billing"
-version = "1.0.0"
+version = "1.1.0"
 description = "Multi-cloud billing data retrieval SDK for Alibaba Cloud, AWS, Azure, and Huawei Cloud with unified API"
 authors = [
     {name = "Kai Yang", email = "kaiyang939325@gmail.com"}

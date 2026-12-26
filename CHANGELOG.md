@@ -17,6 +17,8 @@ since 1.0.0 (see docs/api-stability.md).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-26
+
 ### Added
 
 - `cloud-billing` CLI (`cloud_billing.cli`): `pull` fetches one month of

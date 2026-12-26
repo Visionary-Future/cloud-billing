@@ -17,7 +17,7 @@
 import importlib
 from typing import Any
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 # Core modules import eagerly (they only need base dependencies).
 from .azure_cloud import AzureCloudClient
