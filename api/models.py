@@ -14,7 +14,7 @@
 
 """Pydantic request/response models for the Cloud Billing playground API."""
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -80,7 +80,6 @@ class AzurePollResponse(BaseModel):
     status: str  # "pending" | "completed" | "error"
     csv_url: Optional[str] = None
     message: Optional[str] = None
-    records: Optional[List[Dict[str, Any]]] = None
 
 
 # ---------------------------------------------------------------------------

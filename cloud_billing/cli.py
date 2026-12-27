@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Optional, Sequence, TextIO
 
 from cloud_billing.common.models import BillingItem
+from cloud_billing.common.utils import sanitize_csv_value
 from cloud_billing.doctor import (
     DEFAULT_REGIONS,
     DOCTOR_PROVIDERS,
@@ -163,7 +164,7 @@ def _write_csv(items: Sequence[BillingItem], stream: TextIO) -> None:
     for item in items:
         row: dict[str, Any] = item.model_dump()
         row["tags"] = json.dumps(row["tags"], ensure_ascii=False, sort_keys=True)
-        writer.writerow(row)
+        writer.writerow({key: sanitize_csv_value(val) for key, val in row.items()})
 
 
 def _provider_import_error(provider: str, exc: ImportError) -> str:

@@ -51,6 +51,25 @@ def test_pull_writes_csv_to_file(tmp_path, monkeypatch, capsys):
     assert "Wrote 1 billing item(s)" in capsys.readouterr().err
 
 
+def test_pull_csv_defuses_formula_cells(monkeypatch, capsys):
+    dangerous = BillingItem(
+        billing_cycle="2026-11",
+        product_name="=SUM(A1:A9)",
+        instance_id="i-123",
+        amount=-1.5,
+        currency="CNY",
+        region="cn-hangzhou",
+        tags={},
+    )
+    monkeypatch.setattr(cli, "_pull_items", lambda provider, month, region: [dangerous])
+
+    assert cli.main(["pull", "--provider", "aws", "--month", "2026-11"]) == 0
+
+    rows = list(csv.DictReader(capsys.readouterr().out.splitlines()))
+    assert rows[0]["product_name"] == "'=SUM(A1:A9)"
+    assert rows[0]["amount"] == "-1.5"
+
+
 def test_pull_writes_csv_to_stdout(monkeypatch, capsys):
     monkeypatch.setattr(cli, "_pull_items", lambda provider, month, region: [_item(amount=2.0)])
 

@@ -51,6 +51,7 @@ from api.models import (
     TencentResourceSummaryRequest,
 )
 from cloud_billing.azure_cloud.client import AzureCloudClient
+from cloud_billing.common.utils import sanitize_csv_value
 from cloud_billing.kubecost.client import KubecostClient
 
 logger = logging.getLogger(__name__)
@@ -122,7 +123,7 @@ def _csv_response(items: list, filename: str, fieldnames: list[str] | None = Non
     writer.writeheader()
     for item in items:
         row = item if isinstance(item, dict) else item.model_dump()
-        writer.writerow(row)
+        writer.writerow({key: sanitize_csv_value(val) for key, val in row.items()})
     output.seek(0)
     return StreamingResponse(
         iter([output.getvalue()]),

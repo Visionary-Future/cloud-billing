@@ -58,7 +58,7 @@ items = TencentCloudClient.from_env().fetch_billing_items_by_billing_cycle("2026
 | AWS | `get_billing_items` | raw Cost Explorer (`get_cost_and_usage`) | ✓ | ✓ | ✓ | `cloud-billing[aws]` |
 | Huawei Cloud | `query_monthly_bills` | monthly bill summary | ✓ | ✓ | ✓ | `cloud-billing[huawei]` |
 | Tencent Cloud | `fetch_billing_items_by_billing_cycle` | resource / product summary, account balance | ✓ | ✓ | ✓ | `cloud-billing[tencent]` |
-| Azure | — (RI billing report CSV) | `get_ri_csv_as_json` | — | — | — | core |
+| Azure (China only) | — (RI billing report CSV) | `get_ri_csv_as_json` | — | — | — | core |
 | Kubecost | — | allocation data, connection test | — | — | — | core |
 
 Async variants of the blocking methods carry an `_async` suffix (e.g. `fetch_billing_items_by_billing_cycle_async`).

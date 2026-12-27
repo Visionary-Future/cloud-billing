@@ -31,6 +31,19 @@ minor change: update the pin in the same PR.
 Not part of the public API: module-internal helpers, `_`-prefixed members,
 and anything not listed above. Relying on them is at your own risk.
 
+## Error-handling contracts
+
+The five clients do not share one error contract. This is part of the frozen
+public API and will not be unified within a MAJOR version:
+
+- `AlibabaCloudClient`, `AWSCloudClient`, `TencentCloudClient` raise on
+  failure (provider SDK exceptions, wrapped in `RetryExhaustedError` once
+  retries are exhausted).
+- `AzureCloudClient` and `HuaweiCloudClient` return `(result, error)` tuples;
+  `error` is a human-readable string, `None` on success.
+
+New clients added in the future should raise exceptions.
+
 ## Deprecation policy
 
 Removing something that is public API requires:

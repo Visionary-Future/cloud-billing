@@ -66,6 +66,13 @@ class RiUrlRequest:
 
 class AzureCloudClient:
 
+    """Client for Azure Cost Management Reserved Instance billing reports.
+
+    Endpoints are hard-coded to Azure China (21Vianet:
+    ``*.chinacloudapi.cn`` / ``login.partner.microsoftonline.cn``); global
+    Azure tenants (``management.azure.com``) are not supported.
+    """
+
     TOKEN_URL_TEMPLATE = "https://login.partner.microsoftonline.cn/{tenant_id}/oauth2/token?api-version=1.0"
     AUTH_RESOURCE = "https://management.chinacloudapi.cn"
 
