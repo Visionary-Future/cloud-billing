@@ -18,6 +18,8 @@ Skipped when the [saas] extra (fastapi/httpx) is not installed — the bare
 install CI job must still be able to import the test suite.
 """
 
+import asyncio
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -83,3 +85,17 @@ def test_csv_empty_404_detail_is_chinese():
     with pytest.raises(Exception, match="没有找到账单数据") as excinfo:
         api.index._csv_response([], "test.csv")
     assert excinfo.value.status_code == 404
+
+
+def test_csv_response_defuses_formula_cells():
+    """String cells that could execute in a spreadsheet get defused;
+    numeric-looking cells are untouched."""
+    rows = [{"product_name": "=SUM(A1)", "amount": "-123.45"}]
+    response = api.index._csv_response(rows, "test.csv", fieldnames=["product_name", "amount"])
+
+    async def _body() -> str:
+        return "".join([chunk async for chunk in response.body_iterator])
+
+    body = asyncio.run(_body())
+    assert "'=SUM(A1)" in body
+    assert ",-123.45" in body

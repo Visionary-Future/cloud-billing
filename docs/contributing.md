@@ -262,6 +262,22 @@ Use clear, descriptive commit messages:
 - `docs: update installation guide`
 - `test: add integration tests for AWS client`
 
+## Deploying the Playground API
+
+The stateless playground in `api/` is designed for Vercel (see
+`vercel.json`). Two things to know before deploying your own copy:
+
+- **Rate limiting is not built in.** The endpoints accept cloud credentials
+  per request with no authentication, so an open deployment can be abused as
+  a proxy against the cloud billing APIs and burn your serverless quota.
+  Put a WAF / rate limit in front of it (e.g. Vercel Firewall rules) before
+  exposing it publicly.
+- **Tencent SDK split.** `vercel.json` installs the split Tencent packages
+  (`tencentcloud-sdk-python-billing` and friends) to keep the serverless
+  bundle small; the `tencent` extra in `pyproject.toml` installs the full
+  `tencentcloud-sdk-python`. Both are pinned `>=3.0.0,<4.0.0` — keep the two
+  in sync when bumping.
+
 ## Getting Help
 
 - Open an issue for bug reports or feature requests

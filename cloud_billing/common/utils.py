@@ -13,12 +13,50 @@
 # limitations under the License.
 
 from datetime import datetime, timezone
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 from dateutil.relativedelta import relativedelta
 
 
+# Spreadsheet programs execute cell text that starts with these characters
+# (OWASP CSV injection guidance). Billing strings come from cloud provider
+# APIs, so product names and tags are attacker-influenceable in principle.
+_FORMULA_PREFIXES = ("=", "+", "@", "\t", "\r")
+
+
+def sanitize_csv_value(value: Any) -> Any:
+    """Defuse spreadsheet formula injection in one CSV cell value.
+
+    String cells beginning with ``=``, ``+``, ``@``, tab or CR get a leading
+    apostrophe, which spreadsheet programs display literally instead of
+    executing. Strings starting with ``-`` are only defused when the rest is
+    not numeric, so values like ``-123.45`` survive untouched. Non-string
+    values are returned unchanged.
+
+    Args:
+        value: Any cell value from a billing record.
+
+    Returns:
+        The value, prefixed with ``'`` when it could execute as a formula.
+    """
+    if not isinstance(value, str) or not value:
+        return value
+    first = value[0]
+    if first == "-":
+        if value[1:].replace(",", "").replace(".", "").isdigit():
+            return value
+    elif first not in _FORMULA_PREFIXES:
+        return value
+    return "'" + value
+
+
 def get_billing_cycle(output: str = "string") -> Union[str, datetime]:
+    """Return the previous billing month (``YYYY-MM`` or a ``datetime``).
+
+    Uses the caller's local clock on purpose: "last month" means the month
+    that just ended for the user, which matches what cloud billing consoles
+    show. Switching to UTC would return a stale month around the boundary.
+    """
     current_month = datetime.now() - relativedelta(months=1)
     if output == "string":
         return current_month.strftime("%Y-%m")

@@ -17,6 +17,32 @@ since 1.0.0 (see docs/api-stability.md).
 
 ## [Unreleased]
 
+### Changed
+
+- Web playground: typed credentials now persist in `sessionStorage` (cleared
+  when the tab closes) instead of `localStorage`, limiting the blast radius
+  of a compromised script. The header note reflects this.
+- Tooling: `.pre-commit-config.yaml` hooks bumped to pre-commit-hooks v5.0.0,
+  black 25.1.0 and isort 6.0.1, matching the formatters in `pyproject.toml`;
+  stale `migrations` exclusions removed.
+- Docs: the provider matrix in both READMEs and the `AzureCloudClient`
+  docstring now state that the Azure client targets Azure China endpoints
+  only; `docs/api-stability.md` documents the two error-handling contracts;
+  `docs/contributing.md` adds playground deployment notes (rate limiting,
+  Tencent SDK split packages).
+
+### Fixed
+
+- CSV exports (playground API downloads and `cloud-billing pull`) neutralize
+  string cells starting with `=`, `+`, `@`, tab or CR to prevent spreadsheet
+  formula injection; numeric-looking values such as `-123.45` are untouched
+  (`cloud_billing.common.utils.sanitize_csv_value`).
+
+### Removed
+
+- `AzurePollResponse.records` — the playground poll endpoint never populates
+  it. The playground API is not covered by the package's semver freeze.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added

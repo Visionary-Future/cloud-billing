@@ -58,7 +58,7 @@ items = TencentCloudClient.from_env().fetch_billing_items_by_billing_cycle("2026
 | AWS | `get_billing_items` | Cost Explorer 原始数据（`get_cost_and_usage`） | ✓ | ✓ | ✓ | `cloud-billing[aws]` |
 | 华为云 | `query_monthly_bills` | 月度账单汇总 | ✓ | ✓ | ✓ | `cloud-billing[huawei]` |
 | 腾讯云 | `fetch_billing_items_by_billing_cycle` | 资源 / 产品汇总、账户余额 | ✓ | ✓ | ✓ | `cloud-billing[tencent]` |
-| Azure | —（仅 RI 账单报告 CSV） | `get_ri_csv_as_json` | — | — | — | core |
+| Azure（仅中国区） | —（仅 RI 账单报告 CSV） | `get_ri_csv_as_json` | — | — | — | core |
 | Kubecost | — | 分摊数据、连通性测试 | — | — | — | core |
 
 阻塞式方法都有带 `_async` 后缀的异步版本（例如 `fetch_billing_items_by_billing_cycle_async`）。

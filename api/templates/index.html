@@ -26,7 +26,7 @@
     <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
       <div>
         <h1 class="text-xl font-semibold text-gray-900">Cloud Billing</h1>
-        <p class="text-xs text-gray-400 mt-1">多云账单查询工具 · 凭证仅保存在您的浏览器本地，不上传服务器</p>
+        <p class="text-xs text-gray-400 mt-1">多云账单查询工具 · 凭证仅保存在当前标签页的会话存储中（关闭标签页即清除），不上传服务器</p>
       </div>
       <a href="/docs" target="_blank" class="text-xs text-blue-500 hover:underline">API 文档</a>
     </div>
@@ -641,8 +641,8 @@
     }
 
     function ls(key, val) {
-      if (val === undefined) return localStorage.getItem(key) || '';
-      if (val) localStorage.setItem(key, val); else localStorage.removeItem(key);
+      if (val === undefined) return sessionStorage.getItem(key) || '';
+      if (val) sessionStorage.setItem(key, val); else sessionStorage.removeItem(key);
     }
 
     function persist(ids) {
