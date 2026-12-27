@@ -30,6 +30,12 @@ since 1.0.0 (see docs/api-stability.md).
   only; `docs/api-stability.md` documents the two error-handling contracts;
   `docs/contributing.md` adds playground deployment notes (rate limiting,
   Tencent SDK split packages).
+- Dependencies: `pyproject.toml` + `poetry.lock` are now the single source
+  of dependency truth. Removed the flat `requirements.txt` /
+  `requirements-core.txt` — nothing installs them anymore (Vercel uses
+  `uv pip install -e '.[saas,…]'`, CI installs from `pyproject.toml`) — and
+  removed the stale `docs/scripts_export_csv.md`, which documented a script
+  deleted in 3c0a7ad and was the last consumer of `requirements.txt`.
 
 ### Fixed
 

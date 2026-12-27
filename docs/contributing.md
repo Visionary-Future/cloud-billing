@@ -24,6 +24,17 @@ cd cloud-billing
 poetry install
 ```
 
+To work on a specific provider client, add its extra so the real SDK is
+importable (tests run against stubs by default):
+
+```bash
+poetry install -E alibaba -E aws -E huawei -E tencent -E saas
+```
+
+`pyproject.toml` + `poetry.lock` are the single source of dependency truth.
+Do not re-add flat requirements files: CI installs from `pyproject.toml`
+and the Vercel build installs extras via `uv` (see `vercel.json`).
+
 4. Set up pre-commit hooks:
 ```bash
 poetry run pre-commit install
